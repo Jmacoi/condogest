@@ -16,7 +16,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.condominios.models import GrupoInmueble, Inmueble
+from apps.core.models import HistorialNotificacion, PoliticaCobranza
 from apps.core.money import ServicioError, q2
+from apps.core.notificaciones import ejecutar_cobranza_condominio, obtener_politica_cobranza
 from apps.pagos.models import Pago
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
@@ -547,6 +549,85 @@ class PreferenciasDashboardView(APIView):
         return Response({"layout": guardado})
 
 
+# ---------------------------------------------- Cobranza a Morosos + PDF ----
+class PoliticaCobranzaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PoliticaCobranza
+        fields = [
+            "activo",
+            "dias_previos_recordatorio",
+            "dias_gracia_morosidad",
+            "frecuencia_recordatorio_dias",
+            "adjuntar_pdf_aviso",
+            "mensaje_personalizado",
+        ]
+
+
+class HistorialNotificacionSerializer(serializers.ModelSerializer):
+    inmueble_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HistorialNotificacion
+        fields = [
+            "id",
+            "inmueble",
+            "inmueble_label",
+            "tipo",
+            "destinatario_email",
+            "adjunto_pdf",
+            "estado",
+            "detalle_error",
+            "creado_en",
+        ]
+
+    def get_inmueble_label(self, obj) -> str | None:
+        return str(obj.inmueble) if obj.inmueble_id else None
+
+
+class PoliticaCobranzaView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        politica = obtener_politica_cobranza(request.condominio)
+        return Response(PoliticaCobranzaSerializer(politica).data)
+
+    def put(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            raise PermissionDenied("Solo administradores pueden modificar la política de cobranza.")
+        politica = obtener_politica_cobranza(request.condominio)
+        ser = PoliticaCobranzaSerializer(politica, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+
+class HistorialNotificacionView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        qs = (
+            HistorialNotificacion.objects.filter(condominio=request.condominio)
+            .select_related("inmueble")
+            .order_by("-creado_en")[:60]
+        )
+        return Response(HistorialNotificacionSerializer(qs, many=True).data)
+
+
+class NotificarMorososView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request):
+        inmueble_id = request.data.get("inmueble_id")
+        inmueble_ids = [str(inmueble_id)] if inmueble_id else None
+        forzar = bool(request.data.get("forzar", True))
+        resumen = ejecutar_cobranza_condominio(
+            request.condominio,
+            inmueble_ids=inmueble_ids,
+            forzar=forzar,
+        )
+        return Response(resumen, status=status.HTTP_200_OK)
+
+
 urlpatterns = [
     path("tasas/hoy/", TasasHoyView.as_view(), name="tasas-hoy"),
     path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
@@ -557,6 +638,9 @@ urlpatterns = [
     path("dashboard/", DashboardAdminView.as_view(), name="dashboard-admin"),
     path("estadisticas/widgets/", EstadisticasWidgetsView.as_view(), name="estadisticas-widgets"),
     path("estadisticas/preferencias/", PreferenciasDashboardView.as_view(), name="estadisticas-preferencias"),
+    path("morosidad/politica/", PoliticaCobranzaView.as_view(), name="morosidad-politica"),
+    path("morosidad/historial/", HistorialNotificacionView.as_view(), name="morosidad-historial"),
+    path("morosidad/notificar/", NotificarMorososView.as_view(), name="morosidad-notificar"),
     path("residente/resumen/", ResidenteResumenView.as_view(), name="residente-resumen"),
 ]
 

@@ -283,3 +283,31 @@ export interface EstadisticasResponse {
   widgets: EstadisticasWidgetsPayload;
 }
 
+export interface PoliticaCobranza {
+  activo: boolean;
+  dias_previos_recordatorio: number;
+  dias_gracia_morosidad: number;
+  frecuencia_recordatorio_dias: number;
+  adjuntar_pdf_aviso: boolean;
+  mensaje_personalizado: string;
+}
+
+export interface HistorialNotificacion {
+  id: string;
+  inmueble: string | null;
+  inmueble_label: string | null;
+  tipo: "aviso_emitido" | "recordatorio_previo" | "morosidad" | "pago_aprobado" | "pago_rechazado";
+  destinatario_email: string;
+  adjunto_pdf: boolean;
+  estado: "enviado" | "fallido";
+  detalle_error: string;
+  creado_en: string;
+}
+
+export interface NotificarMorososResult {
+  procesados: number;
+  enviados: number;
+  omitidos_antispam: number;
+  errores: number;
+}
+

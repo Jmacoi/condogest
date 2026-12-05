@@ -225,11 +225,10 @@ export default function GastosPeriodosPage() {
       {feedback && (
         <div
           role="status"
-          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
-            feedback.type === "success"
+          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${feedback.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
               : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
-          }`}
+            }`}
         >
           {feedback.type === "success" ? (
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -249,11 +248,10 @@ export default function GastosPeriodosPage() {
               key={p.id}
               type="button"
               onClick={() => setSelectedPeriodoId(p.id)}
-              className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
-                isSelected
+              className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${isSelected
                   ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950 shadow-sm"
                   : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-700"
-              }`}
+                }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold">{formatMonthYear(p.mes, p.anio)}</span>

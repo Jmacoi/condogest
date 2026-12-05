@@ -10,6 +10,7 @@ import {
   Home,
   Receipt,
   CheckCircle2,
+  MailWarning,
   FileSpreadsheet,
   LogOut,
   Menu,
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { href: "/inmuebles", label: "Inmuebles", icon: Home },
   { href: "/gastos", label: "Gastos y Periodos", icon: Receipt },
   { href: "/conciliacion", label: "Conciliación", icon: CheckCircle2 },
+  { href: "/morosidad", label: "Cobranza Morosos", icon: MailWarning },
   { href: "/reportes", label: "Reportes PDF / Excel", icon: FileSpreadsheet },
 ];
 

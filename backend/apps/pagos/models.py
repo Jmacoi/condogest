@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import NoDeleteModel, TenantModel, TimeStampedModel
@@ -40,6 +41,21 @@ class Pago(NoDeleteModel, TenantModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     motivo_rechazo = models.TextField(null=True, blank=True)
+    idempotency_key = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["condominio", "idempotency_key"],
+                condition=Q(idempotency_key__isnull=False),
+                name="uniq_pago_idempotency_condo",
+            ),
+            models.UniqueConstraint(
+                fields=["condominio", "metodo", "referencia"],
+                condition=Q(referencia__gt="") & ~Q(estado="rechazado"),
+                name="uniq_pago_referencia_activa",
+            ),
+        ]
 
 
 class AplicacionPago(NoDeleteModel, TimeStampedModel):

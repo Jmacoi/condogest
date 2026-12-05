@@ -1,11 +1,18 @@
+import base64
 import json
 import logging
 import urllib.request
+from datetime import timedelta
+from decimal import Decimal
 from html import escape
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
+from django.utils import timezone
+
+from apps.core.models import HistorialNotificacion, PoliticaCobranza
+from apps.core.money import q2
 
 logger = logging.getLogger(__name__)
 
@@ -27,54 +34,71 @@ def _post_json(url: str, headers: dict, payload: dict) -> None:
             raise RuntimeError(f"Error HTTP {resp.status} enviando correo a {url}")
 
 
-def enviar_correo(destinatarios: list[str], asunto: str, texto: str, html: str) -> int:
-    """Envía un correo usando Resend, SendGrid o el backend SMTP/console de Django."""
+def enviar_correo(
+    destinatarios: list[str],
+    asunto: str,
+    texto: str,
+    html: str,
+    adjuntos: list[tuple[str, bytes, str]] | None = None,
+) -> int:
+    """Envía un correo usando Resend, SendGrid o el backend SMTP/console de Django, con soporte de adjuntos PDF."""
     destinos = sorted({d.strip().lower() for d in destinatarios if d and d.strip()})
     if not destinos:
         return 0
 
     provider = getattr(settings, "EMAIL_PROVIDER", "console").lower()
     remitente = getattr(settings, "DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>")
+    adjuntos = adjuntos or []
 
     if provider == "resend":
         api_key = getattr(settings, "RESEND_API_KEY", "")
         if not api_key:
             raise ValueError("RESEND_API_KEY no está configurado.")
-        _post_json(
-            "https://api.resend.com/emails",
-            {"Authorization": f"Bearer {api_key}"},
-            {
-                "from": remitente,
-                "to": destinos,
-                "subject": asunto,
-                "text": texto,
-                "html": html,
-            },
-        )
+        payload: dict = {
+            "from": remitente,
+            "to": destinos,
+            "subject": asunto,
+            "text": texto,
+            "html": html,
+        }
+        if adjuntos:
+            payload["attachments"] = [
+                {"filename": nombre, "content": base64.b64encode(contenido).decode("ascii")}
+                for nombre, contenido, _ in adjuntos
+            ]
+        _post_json("https://api.resend.com/emails", {"Authorization": f"Bearer {api_key}"}, payload)
         return len(destinos)
 
     if provider == "sendgrid":
         api_key = getattr(settings, "SENDGRID_API_KEY", "")
         if not api_key:
             raise ValueError("SENDGRID_API_KEY no está configurado.")
-        _post_json(
-            "https://api.sendgrid.com/v3/mail/send",
-            {"Authorization": f"Bearer {api_key}"},
-            {
-                "personalizations": [{"to": [{"email": d} for d in destinos]}],
-                "from": {"email": remitente},
-                "subject": asunto,
-                "content": [
-                    {"type": "text/plain", "value": texto},
-                    {"type": "text/html", "value": html},
-                ],
-            },
-        )
+        payload = {
+            "personalizations": [{"to": [{"email": d} for d in destinos]}],
+            "from": {"email": remitente},
+            "subject": asunto,
+            "content": [
+                {"type": "text/plain", "value": texto},
+                {"type": "text/html", "value": html},
+            ],
+        }
+        if adjuntos:
+            payload["attachments"] = [
+                {
+                    "content": base64.b64encode(contenido).decode("ascii"),
+                    "type": mimetype,
+                    "filename": nombre,
+                }
+                for nombre, contenido, mimetype in adjuntos
+            ]
+        _post_json("https://api.sendgrid.com/v3/mail/send", {"Authorization": f"Bearer {api_key}"}, payload)
         return len(destinos)
 
     # Default: smtp / console (Django EmailBackend)
     msg = EmailMultiAlternatives(asunto, texto, remitente, destinos)
     msg.attach_alternative(html, "text/html")
+    for nombre, contenido, mimetype in adjuntos:
+        msg.attach(nombre, contenido, mimetype)
     msg.send(fail_silently=False)
     return len(destinos)
 
@@ -114,10 +138,35 @@ def _destinatarios_inmueble(inmueble, extra_email=None) -> list[str]:
         correos.append(inmueble.inquilino.email)
     if extra_email:
         correos.append(extra_email)
-    return correos
+    return sorted({c.strip().lower() for c in correos if c and c.strip()})
 
 
-def notificar_aviso_emitido(aviso) -> int:
+def _generar_pdf_aviso_seguro(aviso) -> tuple[str, bytes, str] | None:
+    try:
+        from apps.reportes.pdf import aviso_pdf
+
+        raw = aviso_pdf(aviso)
+        return (f"aviso-{aviso.numero_recibo}.pdf", raw, "application/pdf")
+    except Exception as exc:
+        logger.warning("No se pudo adjuntar PDF del aviso %s: %s", aviso.numero_recibo, exc)
+        return None
+
+
+def _registrar_historial(condominio, inmueble, aviso, tipo, destinos, adjunto_pdf, estado, error=""):
+    for email in destinos:
+        HistorialNotificacion.objects.create(
+            condominio=condominio,
+            inmueble=inmueble,
+            aviso_cobro=aviso,
+            tipo=tipo,
+            destinatario_email=email,
+            adjunto_pdf=adjunto_pdf,
+            estado=estado,
+            detalle_error=error[:500] if error else "",
+        )
+
+
+def notificar_aviso_emitido(aviso, adjuntar_pdf: bool = True) -> int:
     from apps.reportes.pdf import fmt
 
     condo = aviso.condominio
@@ -153,7 +202,17 @@ def notificar_aviso_emitido(aviso) -> int:
         "</table>"
     )
     html = _wrap_html(f"Aviso de Cobro #{aviso.numero_recibo}", condo.nombre, cuerpo_html)
-    return enviar_correo(_destinatarios_inmueble(inm), asunto, texto, html)
+    adjuntos = []
+    if adjuntar_pdf:
+        pdf_item = _generar_pdf_aviso_seguro(aviso)
+        if pdf_item:
+            adjuntos.append(pdf_item)
+    destinos = _destinatarios_inmueble(inm)
+    enviados = enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos)
+    _registrar_historial(
+        condo, inm, aviso, HistorialNotificacion.Tipo.AVISO_EMITIDO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
+    )
+    return enviados
 
 
 def notificar_pago_aprobado(pago) -> int:
@@ -198,7 +257,12 @@ def notificar_pago_aprobado(pago) -> int:
     )
     html = _wrap_html("Pago Aprobado", condo.nombre, cuerpo_html)
     extra = pago.usuario_reporta.email if pago.usuario_reporta_id else None
-    return enviar_correo(_destinatarios_inmueble(inm, extra_email=extra), asunto, texto, html)
+    destinos = _destinatarios_inmueble(inm, extra_email=extra)
+    enviados = enviar_correo(destinos, asunto, texto, html)
+    _registrar_historial(
+        condo, inm, None, HistorialNotificacion.Tipo.PAGO_APROBADO, destinos, False, HistorialNotificacion.Estado.ENVIADO
+    )
+    return enviados
 
 
 def notificar_pago_rechazado(pago) -> int:
@@ -230,7 +294,181 @@ def notificar_pago_rechazado(pago) -> int:
     )
     html = _wrap_html("Pago Rechazado", condo.nombre, cuerpo_html)
     extra = pago.usuario_reporta.email if pago.usuario_reporta_id else None
-    return enviar_correo(_destinatarios_inmueble(inm, extra_email=extra), asunto, texto, html)
+    destinos = _destinatarios_inmueble(inm, extra_email=extra)
+    enviados = enviar_correo(destinos, asunto, texto, html)
+    _registrar_historial(
+        condo, inm, None, HistorialNotificacion.Tipo.PAGO_RECHAZADO, destinos, False, HistorialNotificacion.Estado.ENVIADO
+    )
+    return enviados
+
+
+def obtener_politica_cobranza(condominio) -> PoliticaCobranza:
+    politica, _ = PoliticaCobranza.objects.get_or_create(condominio=condominio)
+    return politica
+
+
+def notificar_morosidad_inmueble(
+    inmueble,
+    avisos_pendientes: list,
+    politica: PoliticaCobranza | None = None,
+    forzar: bool = False,
+) -> dict:
+    """Envía recordatorio de morosidad con las facturas (avisos PDF) adjuntas, respetando ventana anti-spam."""
+    from apps.reportes.pdf import fmt
+
+    condo = inmueble.condominio
+    politica = politica or obtener_politica_cobranza(condo)
+    destinos = _destinatarios_inmueble(inmueble)
+    if not destinos or not avisos_pendientes:
+        return {"enviado": False, "omitido": True, "motivo": "sin_destinatarios_o_avisos"}
+
+    if not forzar and politica.frecuencia_recordatorio_dias > 0:
+        limite = timezone.now() - timedelta(days=politica.frecuencia_recordatorio_dias)
+        reciente = HistorialNotificacion.objects.filter(
+            condominio=condo,
+            inmueble=inmueble,
+            tipo=HistorialNotificacion.Tipo.MOROSIDAD,
+            estado=HistorialNotificacion.Estado.ENVIADO,
+            creado_en__gte=limite,
+        ).exists()
+        if reciente:
+            return {"enviado": False, "omitido": True, "motivo": "antispam"}
+
+    base = condo.moneda_base
+    deuda_total = q2(sum((a.monto_total_base - a.monto_pagado_base for a in avisos_pendientes), Decimal("0")))
+    portal = _portal_url()
+
+    filas_txt = "\n".join(
+        f"  * Aviso #{a.numero_recibo} ({a.periodo.mes:02d}/{a.periodo.anio}) — "
+        f"Vencido: {a.fecha_vencimiento.strftime('%d/%m/%Y')} — Saldo: {base} {fmt(a.monto_total_base - a.monto_pagado_base)}"
+        for a in avisos_pendientes
+    )
+    filas_html = "".join(
+        f"<tr><td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;'>#{escape(a.numero_recibo)} "
+        f"({a.periodo.mes:02d}/{a.periodo.anio})</td>"
+        f"<td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;'>{a.fecha_vencimiento.strftime('%d/%m/%Y')}</td>"
+        f"<td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;'>"
+        f"{escape(base)} {fmt(a.monto_total_base - a.monto_pagado_base)}</td></tr>"
+        for a in avisos_pendientes
+    )
+
+    extra_msg = politica.mensaje_personalizado.strip()
+    extra_txt = f"\nMensaje de la administración:\n{extra_msg}\n" if extra_msg else ""
+    extra_html = (
+        f"<div style='margin:14px 0;padding:12px;background:#fffbeb;border:1px solid #fde68a;"
+        f"border-radius:8px;color:#92400e;'>{escape(extra_msg)}</div>"
+        if extra_msg
+        else ""
+    )
+
+    asunto = f"[{condo.nombre}] Recordatorio de Saldo Pendiente — {inmueble} ({base} {fmt(deuda_total)})"
+    texto = (
+        f"Estimado(a) residente de {inmueble},\n\n"
+        f"Le recordamos que presenta un saldo pendiente total de {base} {fmt(deuda_total)} "
+        f"correspondiente a {len(avisos_pendientes)} aviso(s) de cobro:\n\n"
+        f"{filas_txt}\n"
+        f"{extra_txt}\n"
+        f"Adjuntamos la factura (Aviso de Cobro en PDF) para su referencia. "
+        f"Puede consultar el equivalente al día en Bs. y reportar su pago en: {portal}\n"
+    )
+    cuerpo_html = (
+        f"<p>Estimado(a) residente de <strong>{escape(str(inmueble))}</strong>,</p>"
+        f"<p>Le recordamos que mantiene un saldo pendiente total de "
+        f"<strong style='color:#dc2626;'>{escape(base)} {fmt(deuda_total)}</strong>:</p>"
+        "<table style='width:100%;border-collapse:collapse;margin:12px 0;font-size:13px;'>"
+        "<thead><tr style='background:#f1f5f9;text-align:left;'>"
+        "<th style='padding:8px 10px;'>Aviso / Periodo</th>"
+        "<th style='padding:8px 10px;'>Vencimiento</th>"
+        "<th style='padding:8px 10px;text-align:right;'>Saldo</th></tr></thead>"
+        f"<tbody>{filas_html}</tbody></table>"
+        f"{extra_html}"
+        "<p style='font-size:13px;color:#475569;'>Adjuntamos en este correo su(s) factura(s) en PDF.</p>"
+    )
+    html = _wrap_html("Recordatorio de Morosidad", condo.nombre, cuerpo_html)
+
+    adjuntos = []
+    if politica.adjuntar_pdf_aviso:
+        for aviso in avisos_pendientes[:3]:
+            item = _generar_pdf_aviso_seguro(aviso)
+            if item:
+                adjuntos.append(item)
+
+    try:
+        enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos)
+        _registrar_historial(
+            condo,
+            inmueble,
+            avisos_pendientes[0],
+            HistorialNotificacion.Tipo.MOROSIDAD,
+            destinos,
+            bool(adjuntos),
+            HistorialNotificacion.Estado.ENVIADO,
+        )
+        return {"enviado": True, "omitido": False, "adjunto_pdf": bool(adjuntos)}
+    except Exception as exc:
+        _registrar_historial(
+            condo,
+            inmueble,
+            avisos_pendientes[0],
+            HistorialNotificacion.Tipo.MOROSIDAD,
+            destinos,
+            bool(adjuntos),
+            HistorialNotificacion.Estado.FALLIDO,
+            error=str(exc),
+        )
+        return {"enviado": False, "omitido": False, "error": str(exc)}
+
+
+def ejecutar_cobranza_condominio(
+    condominio,
+    inmueble_ids: list[str] | None = None,
+    forzar: bool = False,
+    fecha=None,
+) -> dict:
+    from apps.finanzas.models import AvisoCobro
+
+    hoy = fecha or timezone.localdate()
+    politica = obtener_politica_cobranza(condominio)
+    if not forzar and not politica.activo:
+        return {"procesados": 0, "enviados": 0, "omitidos_antispam": 0, "errores": 0}
+
+    qs = (
+        AvisoCobro.objects.filter(
+            condominio=condominio,
+            estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL],
+        )
+        .select_related("condominio", "inmueble__propietario", "inmueble__inquilino", "periodo")
+        .prefetch_related("detalles")
+        .order_by("periodo__anio", "periodo__mes")
+    )
+    if inmueble_ids:
+        qs = qs.filter(inmueble_id__in=inmueble_ids)
+    if not forzar:
+        corte = hoy - timedelta(days=politica.dias_gracia_morosidad)
+        qs = qs.filter(fecha_vencimiento__lte=corte)
+
+    por_inmueble: dict = {}
+    for aviso in qs:
+        por_inmueble.setdefault(aviso.inmueble_id, (aviso.inmueble, []))[1].append(aviso)
+
+    enviados = 0
+    omitidos = 0
+    errores = 0
+    for inmueble, avisos_list in por_inmueble.values():
+        res = notificar_morosidad_inmueble(inmueble, avisos_list, politica=politica, forzar=forzar)
+        if res.get("enviado"):
+            enviados += 1
+        elif res.get("omitido"):
+            omitidos += 1
+        else:
+            errores += 1
+
+    return {
+        "procesados": len(por_inmueble),
+        "enviados": enviados,
+        "omitidos_antispam": omitidos,
+        "errores": errores,
+    }
 
 
 def _despachar(task, *args) -> None:
@@ -243,4 +481,3 @@ def _despachar(task, *args) -> None:
 def encolar_tarea(task, *args) -> None:
     """Encola una tarea Celery solo tras confirmar la transacción en PostgreSQL."""
     transaction.on_commit(lambda: _despachar(task, *args))
-

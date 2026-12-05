@@ -1,7 +1,12 @@
 from decimal import Decimal
+import math
+import time
 import uuid
 
+from django.conf import settings
+from django.core.cache import cache
 from django.core.files.storage import default_storage
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.urls import path
 from rest_framework import serializers, status
@@ -53,10 +58,11 @@ class PagoSerializer(serializers.ModelSerializer):
             "estado",
             "validado_por_email",
             "motivo_rechazo",
+            "idempotency_key",
             "creado_en",
         ]
 
-    def get_validado_por_email(self, obj):
+    def get_validado_por_email(self, obj) -> str | None:
         return obj.validado_por.email if obj.validado_por_id else None
 
 
@@ -68,6 +74,7 @@ class PagoCreateSerializer(serializers.Serializer):
     moneda_original = serializers.ChoiceField(choices=Pago.MonedaOriginal.choices)
     monto_original = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
     comprobante_img_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+    idempotency_key = serializers.UUIDField(required=False, allow_null=True)
 
 
 def _guardar_comprobante(request, archivo):
@@ -77,6 +84,16 @@ def _guardar_comprobante(request, archivo):
     nombre = f"comprobantes/{uuid.uuid4().hex}{ext}"
     ruta = default_storage.save(nombre, archivo)
     return request.build_absolute_uri(default_storage.url(ruta))
+
+
+def _leer_idempotency_key(request, validated_key):
+    raw_header = (request.headers.get("Idempotency-Key") or "").strip()
+    if raw_header:
+        try:
+            return uuid.UUID(raw_header)
+        except ValueError:
+            raise ServicioError("El header 'Idempotency-Key' debe ser un UUID válido.")
+    return validated_key
 
 
 class PagoListCreateView(APIView):
@@ -101,9 +118,41 @@ class PagoListCreateView(APIView):
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
 
+        try:
+            idem_key = _leer_idempotency_key(request, v.get("idempotency_key"))
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 1. Idempotencia: si llega la misma clave, devolver el pago ya creado sin duplicar
+        if idem_key is not None:
+            existente = Pago.objects.filter(
+                condominio=request.condominio,
+                idempotency_key=idem_key,
+                usuario_reporta=request.user,
+            ).first()
+            if existente is not None:
+                return Response(PagoSerializer(existente).data, status=status.HTTP_200_OK)
+
         inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=v["inmueble"])
         if request.rol not in ADMIN_ROLES and request.user.id not in (inmueble.propietario_id, inmueble.inquilino_id):
             raise PermissionDenied("Solo puede reportar pagos de sus propios inmuebles.")
+
+        # 2. Cooldown anti-duplicados por inmueble/usuario
+        cooldown_secs = int(getattr(settings, "PAGO_COOLDOWN_SECONDS", 60))
+        cooldown_key = f"pago_cooldown:{request.condominio.id}:{inmueble.id}:{request.user.id}"
+        if cooldown_secs > 0:
+            expira_en = cache.get(cooldown_key)
+            ahora = time.time()
+            if expira_en and expira_en > ahora:
+                restante = max(1, math.ceil(expira_en - ahora))
+                return Response(
+                    {
+                        "detail": f"Ya reportaste un pago recientemente. Espera {restante} segundos para evitar duplicados.",
+                        "retry_after": restante,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                    headers={"Retry-After": str(restante)},
+                )
 
         comprobante_url = v.get("comprobante_img_url") or None
         archivo = request.FILES.get("comprobante")
@@ -113,20 +162,33 @@ class PagoListCreateView(APIView):
             comprobante_url = _guardar_comprobante(request, archivo)
 
         try:
-            pago = reportar_pago(
-                inmueble=inmueble,
-                usuario=request.user,
-                fecha_pago=v["fecha_pago"],
-                metodo=v["metodo"],
-                moneda_original=v["moneda_original"],
-                monto_original=v["monto_original"],
-                referencia=v["referencia"].strip(),
-                comprobante_img_url=comprobante_url,
-            )
+            with transaction.atomic():
+                pago = reportar_pago(
+                    inmueble=inmueble,
+                    usuario=request.user,
+                    fecha_pago=v["fecha_pago"],
+                    metodo=v["metodo"],
+                    moneda_original=v["moneda_original"],
+                    monto_original=v["monto_original"],
+                    referencia=v["referencia"].strip(),
+                    comprobante_img_url=comprobante_url,
+                    idempotency_key=idem_key,
+                )
         except ServicioError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except IntegrityError:
+            return Response(
+                {"detail": "Ya existe un pago activo o aprobado con esa misma referencia y método de pago."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
-        return Response(PagoSerializer(pago).data, status=status.HTTP_201_CREATED)
+        if cooldown_secs > 0:
+            cache.set(cooldown_key, time.time() + cooldown_secs, timeout=cooldown_secs)
+
+        resp = Response(PagoSerializer(pago).data, status=status.HTTP_201_CREATED)
+        if cooldown_secs > 0:
+            resp["X-Pago-Cooldown"] = str(cooldown_secs)
+        return resp
 
 
 class AprobarPagoView(APIView):
@@ -159,4 +221,3 @@ urlpatterns = [
     path("pagos/<uuid:pk>/aprobar/", AprobarPagoView.as_view(), name="pagos-aprobar"),
     path("pagos/<uuid:pk>/rechazar/", RechazarPagoView.as_view(), name="pagos-rechazar"),
 ]
-

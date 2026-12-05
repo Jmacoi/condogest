@@ -67,3 +67,44 @@ class AuditLog(NoDeleteModel, UUIDModel):
 
     class Meta:
         indexes = [models.Index(fields=["tabla_afectada", "registro_id"])]
+
+
+class PoliticaCobranza(TimeStampedModel):
+    condominio = models.OneToOneField(
+        "condominios.Condominio", on_delete=models.CASCADE, related_name="politica_cobranza"
+    )
+    activo = models.BooleanField(default=True)
+    dias_previos_recordatorio = models.PositiveSmallIntegerField(default=3)
+    dias_gracia_morosidad = models.PositiveSmallIntegerField(default=5)
+    frecuencia_recordatorio_dias = models.PositiveSmallIntegerField(default=7)
+    adjuntar_pdf_aviso = models.BooleanField(default=True)
+    mensaje_personalizado = models.TextField(blank=True, default="")
+
+
+class HistorialNotificacion(NoDeleteModel, TenantModel):
+    class Tipo(models.TextChoices):
+        AVISO_EMITIDO = "aviso_emitido", "Aviso Emitido"
+        RECORDATORIO_PREVIO = "recordatorio_previo", "Recordatorio Previo"
+        MOROSIDAD = "morosidad", "Notificación de Morosidad"
+        PAGO_APROBADO = "pago_aprobado", "Pago Aprobado"
+        PAGO_RECHAZADO = "pago_rechazado", "Pago Rechazado"
+
+    class Estado(models.TextChoices):
+        ENVIADO = "enviado", "Enviado"
+        FALLIDO = "fallido", "Fallido"
+
+    inmueble = models.ForeignKey(
+        "condominios.Inmueble", null=True, blank=True, on_delete=models.PROTECT, related_name="notificaciones"
+    )
+    aviso_cobro = models.ForeignKey(
+        "finanzas.AvisoCobro", null=True, blank=True, on_delete=models.PROTECT, related_name="notificaciones"
+    )
+    tipo = models.CharField(max_length=25, choices=Tipo.choices)
+    destinatario_email = models.EmailField()
+    adjunto_pdf = models.BooleanField(default=False)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ENVIADO)
+    detalle_error = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-creado_en"]
+        indexes = [models.Index(fields=["condominio", "inmueble", "tipo", "creado_en"])]

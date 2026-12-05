@@ -1,0 +1,348 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Send,
+  MailCheck,
+  FileText,
+  Settings2,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+} from "lucide-react";
+import { api, extractErrorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { formatMoney } from "@/lib/format";
+import type {
+  HistorialNotificacion,
+  Inmueble,
+  NotificarMorososResult,
+  PoliticaCobranza,
+} from "@/types/api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input, Label, Textarea } from "@/components/ui/input";
+
+const TIPO_NOTIF_LABELS: Record<HistorialNotificacion["tipo"], string> = {
+  aviso_emitido: "Aviso Emitido",
+  recordatorio_previo: "Recordatorio Previo",
+  morosidad: "Morosidad",
+  pago_aprobado: "Pago Aprobado",
+  pago_rechazado: "Pago Rechazado",
+};
+
+export default function CobranzaMorososPage() {
+  const { activeMembresia } = useAuth();
+  const condoId = activeMembresia?.condominio.id;
+  const base = activeMembresia?.condominio.moneda_base ?? "USD";
+
+  const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
+  const [politica, setPolitica] = useState<PoliticaCobranza | null>(null);
+  const [historial, setHistorial] = useState<HistorialNotificacion[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [savingPolitica, setSavingPolitica] = useState(false);
+  const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const loadAll = useCallback(async () => {
+    if (!condoId) return;
+    setLoading(true);
+    try {
+      const [iRes, pRes, hRes] = await Promise.all([
+        api.get<Inmueble[]>("/inmuebles/"),
+        api.get<PoliticaCobranza>("/morosidad/politica/"),
+        api.get<HistorialNotificacion[]>("/morosidad/historial/"),
+      ]);
+      setInmuebles(iRes.data);
+      setPolitica(pRes.data);
+      setHistorial(hRes.data);
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar el módulo de cobranza.") });
+    } finally {
+      setLoading(false);
+    }
+  }, [condoId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const morosos = useMemo(
+    () => inmuebles.filter((i) => Number(i.deuda_base) > 0).sort((a, b) => Number(b.deuda_base) - Number(a.deuda_base)),
+    [inmuebles]
+  );
+
+  async function handleSavePolitica(e: React.FormEvent) {
+    e.preventDefault();
+    if (!politica) return;
+    setSavingPolitica(true);
+    setFeedback(null);
+    try {
+      const res = await api.put<PoliticaCobranza>("/morosidad/politica/", politica);
+      setPolitica(res.data);
+      setFeedback({ type: "success", text: "Política de cobranza automática guardada." });
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo guardar la política.") });
+    } finally {
+      setSavingPolitica(false);
+    }
+  }
+
+  async function handleNotificar(inmuebleId?: string) {
+    const key = inmuebleId ?? "all";
+    setSendingKey(key);
+    setFeedback(null);
+    try {
+      const res = await api.post<NotificarMorososResult>("/morosidad/notificar/", {
+        ...(inmuebleId ? { inmueble_id: inmuebleId } : {}),
+        forzar: true,
+      });
+      const r = res.data;
+      setFeedback({
+        type: r.errores > 0 && r.enviados === 0 ? "error" : "success",
+        text: `Notificación ejecutada: ${r.enviados} enviada(s) con factura PDF, ${r.omitidos_antispam} omitida(s), ${r.errores} error(es).`,
+      });
+      await loadAll();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo enviar la notificación.") });
+    } finally {
+      setSendingKey(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            Cobranza y Notificación a Morosos
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Envía recordatorios por correo electrónico con el Aviso de Cobro (factura) en PDF adjunto
+          </p>
+        </div>
+        <Button
+          variant="primary"
+          disabled={morosos.length === 0 || sendingKey !== null}
+          onClick={() => handleNotificar()}
+        >
+          <Send className="h-4 w-4" />
+          {sendingKey === "all" ? "Enviando..." : `Notificar a Todos (${morosos.length})`}
+        </Button>
+      </div>
+
+      {feedback && (
+        <div
+          role="status"
+          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+          }`}
+        >
+          {feedback.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Lista de Morosos */}
+        <Card className="lg:col-span-7">
+          <CardHeader>
+            <CardTitle>Inmuebles con Saldo Pendiente ({morosos.length})</CardTitle>
+            <CardDescription>
+              Cada correo incluye el desglose de avisos vencidos y la factura PDF adjunta
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">Cargando morosos...</p>
+            ) : morosos.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10 text-center">
+                <MailCheck className="mx-auto h-7 w-7 text-emerald-600 dark:text-emerald-400 mb-2" />
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  ¡No hay inmuebles morosos en este condominio!
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {morosos.map((inm) => (
+                  <div key={inm.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                        {inm.grupo_nombre || inm.torre_o_zona ? `${inm.grupo_nombre || inm.torre_o_zona} • ` : ""}
+                        {inm.identificador}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {inm.propietario_nombre || inm.propietario_email} ({inm.propietario_email})
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-sm font-bold tabular-nums text-rose-700 dark:text-rose-400">
+                        {formatMoney(inm.deuda_base, base)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={sendingKey !== null}
+                        onClick={() => handleNotificar(inm.id)}
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        {sendingKey === inm.id ? "Enviando..." : "Enviar Factura PDF"}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Política de Cobranza Automática */}
+        <Card className="lg:col-span-5">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Settings2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              Política Automática Diaria
+            </CardTitle>
+            <CardDescription>Celery ejecuta esta regla todos los días a las 09:00 AM</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {politica ? (
+              <form onSubmit={handleSavePolitica} className="space-y-4">
+                <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={politica.activo}
+                    onChange={(e) => setPolitica({ ...politica, activo: e.target.checked })}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  <span>Activar recordatorios automáticos diarios</span>
+                </label>
+
+                <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={politica.adjuntar_pdf_aviso}
+                    onChange={(e) => setPolitica({ ...politica, adjuntar_pdf_aviso: e.target.checked })}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  <span>Adjuntar factura (Aviso de Cobro PDF) al correo</span>
+                </label>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="pol-gracia">Días de gracia</Label>
+                    <Input
+                      id="pol-gracia"
+                      type="number"
+                      min="0"
+                      max="60"
+                      value={politica.dias_gracia_morosidad}
+                      onChange={(e) =>
+                        setPolitica({ ...politica, dias_gracia_morosidad: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="pol-freq">Anti-spam (cada X días)</Label>
+                    <Input
+                      id="pol-freq"
+                      type="number"
+                      min="1"
+                      max="60"
+                      value={politica.frecuencia_recordatorio_dias}
+                      onChange={(e) =>
+                        setPolitica({ ...politica, frecuencia_recordatorio_dias: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="pol-msg">Mensaje personalizado (opcional)</Label>
+                  <Textarea
+                    id="pol-msg"
+                    value={politica.mensaje_personalizado}
+                    onChange={(e) => setPolitica({ ...politica, mensaje_personalizado: e.target.value })}
+                    placeholder="Ej. Recuerde que puede pagar vía Pago Móvil o Zelle..."
+                  />
+                </div>
+
+                <Button type="submit" className="w-full" disabled={savingPolitica}>
+                  {savingPolitica ? "Guardando..." : "Guardar Política"}
+                </Button>
+              </form>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400">Cargando configuración...</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Historial de Envíos */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+            Historial de Notificaciones ({historial.length})
+          </CardTitle>
+          <CardDescription>Registro auditable de correos enviados con control anti-spam</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {historial.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              Aún no se han enviado notificaciones en este condominio.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+                    <th className="py-2.5 pr-4">Fecha</th>
+                    <th className="py-2.5 pr-4">Inmueble</th>
+                    <th className="py-2.5 pr-4">Destinatario</th>
+                    <th className="py-2.5 pr-4">Tipo</th>
+                    <th className="py-2.5 pr-4">PDF</th>
+                    <th className="py-2.5 text-right">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {historial.map((h) => (
+                    <tr key={h.id}>
+                      <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {new Date(h.creado_en).toLocaleString("es-VE")}
+                      </td>
+                      <td className="py-2.5 pr-4 font-medium">{h.inmueble_label || "—"}</td>
+                      <td className="py-2.5 pr-4 text-xs">{h.destinatario_email}</td>
+                      <td className="py-2.5 pr-4">
+                        <Badge variant="default">{TIPO_NOTIF_LABELS[h.tipo] ?? h.tipo}</Badge>
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        {h.adjunto_pdf ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                            <FileText className="h-3.5 w-3.5" /> Adjunto
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <Badge variant={h.estado === "enviado" ? "success" : "danger"}>{h.estado}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

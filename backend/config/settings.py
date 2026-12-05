@@ -120,7 +120,7 @@ if not DEBUG:
     }
 
 CORS_ALLOWED_ORIGINS = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
-CORS_ALLOW_HEADERS = [*default_headers, "x-condominio-id"]
+CORS_ALLOW_HEADERS = [*default_headers, "x-condominio-id", "idempotency-key"]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
 REST_FRAMEWORK = {
@@ -152,7 +152,13 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.finanzas.tasks.actualizar_tasas_bcv",
         "schedule": crontab(hour=8, minute=0),
     },
+    "notificar-morosos-diario": {
+        "task": "apps.core.tasks.notificar_morosos_diario_task",
+        "schedule": crontab(hour=9, minute=0),
+    },
 }
+
+PAGO_COOLDOWN_SECONDS = int(os.getenv("PAGO_COOLDOWN_SECONDS", "60"))
 
 # Notificaciones por correo (Resend / SendGrid / SMTP / Console)
 EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "console")

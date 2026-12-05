@@ -12,6 +12,7 @@ import {
   Receipt,
   Upload,
 } from "lucide-react";
+import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -38,7 +39,7 @@ export default function PortalResidentePage() {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Modal Reportar Pago
+  // Modal Reportar Pago + Timer Anti-Duplicados e Idempotency-Key
   const [pagoOpen, setPagoOpen] = useState(false);
   const [submittingPago, setSubmittingPago] = useState(false);
   const [pagoInmueble, setPagoInmueble] = useState("");
@@ -47,6 +48,49 @@ export default function PortalResidentePage() {
   const [pagoFecha, setPagoFecha] = useState(() => new Date().toISOString().slice(0, 10));
   const [pagoReferencia, setPagoReferencia] = useState("");
   const [pagoComprobante, setPagoComprobante] = useState<File | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
+  const [cooldownLeft, setCooldownLeft] = useState<number>(0);
+
+  const cooldownStorageKey = condoId ? `condo_pago_cooldown_${condoId}` : null;
+
+  const generarUuid = () => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === "x" ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  };
+
+  const iniciarCooldown = useCallback(
+    (segundos: number) => {
+      if (segundos <= 0) return;
+      const until = Date.now() + segundos * 1000;
+      if (cooldownStorageKey && typeof window !== "undefined") {
+        localStorage.setItem(cooldownStorageKey, String(until));
+      }
+      setCooldownLeft(segundos);
+    },
+    [cooldownStorageKey]
+  );
+
+  useEffect(() => {
+    if (!cooldownStorageKey || typeof window === "undefined") return;
+    const raw = localStorage.getItem(cooldownStorageKey);
+    const until = raw ? Number(raw) : 0;
+    const rem = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    setCooldownLeft(rem);
+  }, [cooldownStorageKey]);
+
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownLeft]);
 
   const loadResumen = useCallback(async () => {
     if (!condoId) return;
@@ -80,9 +124,11 @@ export default function PortalResidentePage() {
 
   async function handleReportarPago(e: React.FormEvent) {
     e.preventDefault();
-    if (!pagoInmueble) return;
+    if (!pagoInmueble || cooldownLeft > 0 || submittingPago) return;
     setSubmittingPago(true);
     setFeedback(null);
+    const keyToUse = idempotencyKey || generarUuid();
+    setIdempotencyKey(keyToUse);
     try {
       const fd = new FormData();
       fd.append("inmueble", pagoInmueble);
@@ -94,11 +140,16 @@ export default function PortalResidentePage() {
       if (pagoComprobante) {
         fd.append("comprobante", pagoComprobante);
       }
-      await api.post("/pagos/", fd);
+      const res = await api.post("/pagos/", fd, {
+        headers: { "Idempotency-Key": keyToUse },
+      });
+      const cooldownHeader = Number(res.headers["x-pago-cooldown"] ?? 60);
+      iniciarCooldown(Number.isFinite(cooldownHeader) && cooldownHeader > 0 ? cooldownHeader : 60);
       setPagoOpen(false);
       setPagoMonto("");
       setPagoReferencia("");
       setPagoComprobante(null);
+      setIdempotencyKey("");
       setFeedback({
         type: "success",
         text: "Pago reportado con éxito. Queda en revisión por la administración.",
@@ -106,6 +157,10 @@ export default function PortalResidentePage() {
       setTab("pagos");
       await loadResumen();
     } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 429) {
+        const retryAfter = Number((err.response.data as { retry_after?: number })?.retry_after ?? 60);
+        iniciarCooldown(retryAfter);
+      }
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo reportar el pago.") });
     } finally {
       setSubmittingPago(false);
@@ -223,10 +278,23 @@ export default function PortalResidentePage() {
             variant="primary"
             size="lg"
             className="mt-5 w-full font-semibold"
-            onClick={() => setPagoOpen(true)}
+            disabled={cooldownLeft > 0}
+            onClick={() => {
+              setIdempotencyKey(generarUuid());
+              setPagoOpen(true);
+            }}
           >
-            <CreditCard className="h-4 w-4" />
-            Reportar Pago
+            {cooldownLeft > 0 ? (
+              <>
+                <Clock className="h-4 w-4" />
+                Espera 00:{String(cooldownLeft).padStart(2, "0")} para reportar otro pago
+              </>
+            ) : (
+              <>
+                <CreditCard className="h-4 w-4" />
+                Reportar Pago
+              </>
+            )}
           </Button>
         )}
       </div>
@@ -538,8 +606,12 @@ export default function PortalResidentePage() {
             <Button type="button" variant="outline" onClick={() => setPagoOpen(false)}>
               Cancelar
             </Button>
-            <Button type="submit" variant="primary" disabled={submittingPago}>
-              {submittingPago ? "Enviando..." : "Enviar Reporte de Pago"}
+            <Button type="submit" variant="primary" disabled={submittingPago || cooldownLeft > 0}>
+              {submittingPago
+                ? "Enviando..."
+                : cooldownLeft > 0
+                  ? `Espera 00:${String(cooldownLeft).padStart(2, "0")}`
+                  : "Enviar Reporte de Pago"}
             </Button>
           </div>
         </form>
