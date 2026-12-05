@@ -60,7 +60,7 @@ TEMPLATES = [{
 }]
 
 # PostgreSQL es la base oficial. SQLite solo si DB_ENGINE=sqlite (pruebas locales sin Docker).
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip().strip('"').strip("'")
 if os.getenv("DB_ENGINE") == "sqlite":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
 elif DATABASE_URL:
