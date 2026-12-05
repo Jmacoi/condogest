@@ -63,24 +63,24 @@ export default function ReportesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Centro de Reportes</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Centro de Reportes</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
           Descarga reportes contables en Excel con fórmulas vivas y documentos ejecutivos en PDF
         </p>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-800/70 dark:bg-rose-950/50 px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Reportes Excel */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 mb-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 mb-2">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <CardTitle>Cuadro de Morosidad</CardTitle>
@@ -101,7 +101,7 @@ export default function ReportesPage() {
 
         <Card>
           <CardHeader>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700 mb-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400 mb-2">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <CardTitle>Relación de Gastos</CardTitle>
@@ -140,10 +140,10 @@ export default function ReportesPage() {
 
         <Card>
           <CardHeader>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700 mb-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 mb-2">
               <FileSpreadsheet className="h-5 w-5" />
             </div>
-            <CardTitle>Libro de Pagos Conciliados</CardTitle>
+            <CardTitle>Pagos Conciliados</CardTitle>
             <CardDescription>Histórico de pagos aprobados con tasas BCV y equivalentes.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -158,6 +158,27 @@ export default function ReportesPage() {
             </Button>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 mb-2">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <CardTitle>Directorio Inmuebles</CardTitle>
+            <CardDescription>Unidades, propietarios, alícuotas, saldos y estado de solvencia.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              variant="outline"
+              className="w-full"
+              disabled={downloading === "inmuebles"}
+              onClick={() => runDownload("inmuebles", "/reportes/inmuebles.xlsx", "inmuebles.xlsx")}
+            >
+              <Download className="h-4 w-4" />
+              {downloading === "inmuebles" ? "Generando..." : "Descargar Excel (.xlsx)"}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Documentos PDF */}
@@ -165,23 +186,23 @@ export default function ReportesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-slate-600" />
+              <FileText className="h-4 w-4 text-slate-600 dark:text-slate-400" />
               Avisos de Cobro (PDF)
             </CardTitle>
             <CardDescription>Últimos avisos emitidos con equivalentes BCV al día</CardDescription>
           </CardHeader>
           <CardContent>
             {avisos.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-500">No hay avisos emitidos.</p>
+              <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">No hay avisos emitidos.</p>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
                 {avisos.slice(0, 15).map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {a.inmueble_label} • #{a.numero_recibo}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Periodo {a.periodo_label} • {formatMoney(a.monto_total_base, base)}
                       </p>
                     </div>
@@ -206,23 +227,23 @@ export default function ReportesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-emerald-600" />
+              <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               Cartas de Solvencia y Recibos (PDF)
             </CardTitle>
             <CardDescription>Solo los inmuebles con deuda 0,00 pueden emitir solvencia</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-48 overflow-y-auto">
               {inmuebles.map((inm) => {
                 const solvente = Number(inm.deuda_base) <= 0;
                 return (
                   <div key={inm.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {inm.torre_o_zona ? `${inm.torre_o_zona} ` : ""}
                         {inm.identificador}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Deuda: {formatMoney(inm.deuda_base, base)}
                       </p>
                     </div>
@@ -251,16 +272,16 @@ export default function ReportesPage() {
             </div>
 
             {pagos.length > 0 && (
-              <div className="border-t border-slate-200 pt-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Recibos de Pago Aprobados
                 </p>
-                <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-40 overflow-y-auto">
                   {pagos.slice(0, 8).map((p) => (
                     <div key={p.id} className="flex items-center justify-between gap-3 py-2">
                       <div className="text-xs">
-                        <span className="font-semibold text-slate-900">{p.inmueble_label}</span>
-                        <span className="text-slate-500">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">{p.inmueble_label}</span>
+                        <span className="text-slate-500 dark:text-slate-400">
                           {" "}
                           • {p.fecha_pago} • {formatMoney(p.monto_equivalente_base, base)}
                         </span>

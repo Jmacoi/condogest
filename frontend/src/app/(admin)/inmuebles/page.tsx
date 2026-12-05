@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Upload, Search, CheckCircle2, AlertCircle, FileSpreadsheet } from "lucide-react";
-import { api, extractErrorMessage } from "@/lib/api";
+import { Plus, Upload, Search, CheckCircle2, AlertCircle, FileSpreadsheet, Download } from "lucide-react";
+import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney } from "@/lib/format";
 import type { Inmueble } from "@/types/api";
@@ -39,6 +39,7 @@ export default function InmueblesPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [excelFile, setExcelFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
+  const [downloadingTpl, setDownloadingTpl] = useState(false);
   const [importErrors, setImportErrors] = useState<string[]>([]);
 
   const fetchInmuebles = useCallback(async () => {
@@ -120,12 +121,23 @@ export default function InmueblesPage() {
     }
   }
 
+  async function handleDownloadTemplate() {
+    setDownloadingTpl(true);
+    try {
+      await downloadProtectedFile("/inmuebles/plantilla.xlsx", "plantilla-inmuebles.xlsx");
+    } catch (err) {
+      setImportErrors([extractErrorMessage(err, "No se pudo descargar la plantilla Excel.")]);
+    } finally {
+      setDownloadingTpl(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Inmuebles</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Inmuebles</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
             Directorio de unidades, alícuotas y estado de cuenta de {condo?.nombre}
           </p>
         </div>
@@ -146,8 +158,8 @@ export default function InmueblesPage() {
           role="status"
           className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
           }`}
         >
           {feedback.type === "success" ? (
@@ -183,11 +195,11 @@ export default function InmueblesPage() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-500">Cargando inmuebles...</div>
+            <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">Cargando inmuebles...</div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center">
-              <p className="text-sm font-medium text-slate-700">No se encontraron inmuebles</p>
-              <p className="mt-1 text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-12 text-center">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No se encontraron inmuebles</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Crea una unidad manualmente o importa tu plantilla de Excel.
               </p>
             </div>
@@ -195,7 +207,7 @@ export default function InmueblesPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <th className="py-3 pr-4">Unidad</th>
                     <th className="py-3 pr-4">Propietario</th>
                     <th className="py-3 pr-4 text-right">Alícuota</th>
@@ -204,26 +216,26 @@ export default function InmueblesPage() {
                     <th className="py-3 text-right">Estado</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filtered.map((inm) => {
                     const deuda = Number(inm.deuda_base);
                     return (
-                      <tr key={inm.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={inm.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                         <td className="py-3.5 pr-4">
-                          <p className="font-semibold text-slate-900">{inm.identificador}</p>
-                          {inm.torre_o_zona && <p className="text-xs text-slate-500">{inm.torre_o_zona}</p>}
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">{inm.identificador}</p>
+                          {inm.torre_o_zona && <p className="text-xs text-slate-500 dark:text-slate-400">{inm.torre_o_zona}</p>}
                         </td>
                         <td className="py-3.5 pr-4">
-                          <p className="font-medium text-slate-800">{inm.propietario_nombre || "—"}</p>
-                          <p className="text-xs text-slate-500">{inm.propietario_email}</p>
+                          <p className="font-medium text-slate-800 dark:text-slate-200">{inm.propietario_nombre || "—"}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{inm.propietario_email}</p>
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-mono text-xs tabular-nums text-slate-700">
+                        <td className="py-3.5 pr-4 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
                           {Number(inm.alicuota).toFixed(4)}%
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-slate-900">
+                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                           {formatMoney(inm.deuda_base, base)}
                         </td>
-                        <td className="py-3.5 pr-4 text-right tabular-nums text-emerald-700">
+                        <td className="py-3.5 pr-4 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
                           {formatMoney(inm.saldo_a_favor_base, base)}
                         </td>
                         <td className="py-3.5 text-right">
@@ -340,18 +352,30 @@ export default function InmueblesPage() {
         description="Carga masiva atómica (todo o nada) con validación de alícuotas y propietarios."
       >
         <form onSubmit={handleImport} className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 space-y-1.5">
-            <p className="font-semibold text-slate-800 flex items-center gap-1.5">
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-              Columnas esperadas en la primera hoja:
-            </p>
-            <p className="font-mono text-[11px] text-slate-700">
-              torre_o_zona | identificador | alicuota | propietario_email | propietario_nombre | saldo_a_favor_base
+          <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/60 p-4 text-xs text-slate-600 dark:text-slate-300 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                Plantilla oficial con validaciones:
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadTemplate}
+                disabled={downloadingTpl}
+              >
+                <Download className="h-3.5 w-3.5" />
+                {downloadingTpl ? "Generando..." : "Descargar Plantilla (.xlsx)"}
+              </Button>
+            </div>
+            <p className="font-mono text-[11px] text-slate-700 dark:text-slate-400">
+              torre_o_zona | identificador | alicuota | propietario_email | propietario_nombre | saldo_a_favor_inicial
             </p>
           </div>
 
           {importErrors.length > 0 && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 space-y-1">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/70 dark:bg-rose-950/50 p-3 text-xs text-rose-800 dark:text-rose-200 space-y-1">
               <p className="font-semibold">Se encontraron errores (no se importó ningún registro):</p>
               <ul className="list-disc pl-4 space-y-0.5">
                 {importErrors.map((err, idx) => (

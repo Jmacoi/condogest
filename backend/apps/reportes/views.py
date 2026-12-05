@@ -95,3 +95,10 @@ class PagosXlsxView(APIView):
     def get(self, request):
         return _descarga(excel.pagos_xlsx(request.condominio), excel.XLSX, "pagos-conciliados.xlsx")
 
+
+class InmueblesXlsxView(APIView):
+    permission_classes = [IsCondominioAdmin]
+
+    def get(self, request):
+        return _descarga(excel.inmuebles_xlsx(request.condominio), excel.XLSX, "inmuebles.xlsx")
+

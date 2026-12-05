@@ -9,5 +9,6 @@ urlpatterns = [
     path("morosidad.xlsx", views.MorosidadXlsxView.as_view(), name="morosidad-xlsx"),
     path("gastos.xlsx", views.GastosXlsxView.as_view(), name="gastos-xlsx"),
     path("pagos.xlsx", views.PagosXlsxView.as_view(), name="pagos-xlsx"),
+    path("inmuebles.xlsx", views.InmueblesXlsxView.as_view(), name="inmuebles-xlsx"),
 ]
 

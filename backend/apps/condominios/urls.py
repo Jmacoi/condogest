@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.urls import path
 from rest_framework import serializers, status, viewsets
 from rest_framework.parsers import MultiPartParser
@@ -16,6 +17,7 @@ from apps.usuarios.permissions import IsCondominioMember
 
 from .importador import ImportacionError, importar_inmuebles
 from .models import Inmueble
+from .plantilla import XLSX_CONTENT_TYPE, generar_plantilla_inmuebles_xlsx
 
 MAX_BYTES = 5 * 1024 * 1024
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
@@ -146,6 +148,21 @@ class ImportarInmueblesView(APIView):
         return Response({"creados": n}, status=201)
 
 
+class PlantillaInmueblesView(APIView):
+    """GET que descarga la plantilla corporativa .xlsx lista para importar inmuebles."""
+
+    permission_classes = [IsAdminCondominio]
+
+    def get(self, request):
+        contenido = generar_plantilla_inmuebles_xlsx(request.condominio)
+        resp = HttpResponse(contenido, content_type=XLSX_CONTENT_TYPE)
+        resp["Content-Disposition"] = 'attachment; filename="plantilla-inmuebles.xlsx"'
+        return resp
+
+
 router = DefaultRouter()
 router.register("inmuebles", InmuebleViewSet, basename="inmueble")
-urlpatterns = [path("inmuebles/importar/", ImportarInmueblesView.as_view(), name="inmuebles-importar")] + router.urls
+urlpatterns = [
+    path("inmuebles/plantilla.xlsx", PlantillaInmueblesView.as_view(), name="inmuebles-plantilla"),
+    path("inmuebles/importar/", ImportarInmueblesView.as_view(), name="inmuebles-importar"),
+] + router.urls

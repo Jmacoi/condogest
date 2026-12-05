@@ -204,8 +204,8 @@ export default function GastosPeriodosPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Gastos y Periodos</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Gastos y Periodos</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
             Carga la relación de gastos mensuales y emite los avisos de cobro en {base}
           </p>
         </div>
@@ -220,8 +220,8 @@ export default function GastosPeriodosPage() {
           role="status"
           className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
           }`}
         >
           {feedback.type === "success" ? (
@@ -244,8 +244,8 @@ export default function GastosPeriodosPage() {
               onClick={() => setSelectedPeriodoId(p.id)}
               className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
                 isSelected
-                  ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                  : "border-slate-200 bg-white text-slate-900 hover:border-slate-300"
+                  ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950 shadow-sm"
+                  : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-700"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -256,10 +256,10 @@ export default function GastosPeriodosPage() {
                   {p.estado}
                 </Badge>
               </div>
-              <p className={`mt-2 text-lg font-bold tabular-nums ${isSelected ? "text-white" : "text-slate-900"}`}>
+              <p className={`mt-2 text-lg font-bold tabular-nums ${isSelected ? "text-white dark:text-slate-950" : "text-slate-900 dark:text-slate-100"}`}>
                 {formatMoney(p.total_gastos_base, base)}
               </p>
-              <p className={`mt-0.5 text-xs ${isSelected ? "text-slate-300" : "text-slate-500"}`}>
+              <p className={`mt-0.5 text-xs ${isSelected ? "text-slate-300 dark:text-slate-600" : "text-slate-500 dark:text-slate-400"}`}>
                 {p.cantidad_gastos} gastos • {p.cantidad_avisos} avisos
               </p>
             </button>
@@ -279,7 +279,7 @@ export default function GastosPeriodosPage() {
                 </Badge>
               </CardTitle>
               <CardDescription>
-                Subtotal gastos activos: <strong className="text-slate-900">{formatMoney(totalActivos, base)}</strong>
+                Subtotal gastos activos: <strong className="text-slate-900 dark:text-slate-100">{formatMoney(totalActivos, base)}</strong>
                 {condo && Number(condo.porcentaje_fondo_reserva) > 0 && (
                   <span> (+ {condo.porcentaje_fondo_reserva}% fondo de reserva al emitir)</span>
                 )}
@@ -306,11 +306,11 @@ export default function GastosPeriodosPage() {
 
           <CardContent>
             {loading ? (
-              <div className="py-10 text-center text-sm text-slate-500">Cargando gastos...</div>
+              <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">Cargando gastos...</div>
             ) : gastos.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center">
-                <p className="text-sm font-medium text-slate-700">No hay gastos cargados en este periodo</p>
-                <p className="mt-1 text-xs text-slate-500">
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-12 text-center">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No hay gastos cargados en este periodo</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Agrega los gastos del mes para poder emitir los avisos de cobro.
                 </p>
               </div>
@@ -318,7 +318,7 @@ export default function GastosPeriodosPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       <th className="py-3 pr-4">Categoría / Descripción</th>
                       <th className="py-3 pr-4">Proveedor</th>
                       <th className="py-3 pr-4">Reparto</th>
@@ -327,23 +327,23 @@ export default function GastosPeriodosPage() {
                       <th className="py-3 text-right">Acción</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {gastos.map((g) => (
-                      <tr key={g.id} className={g.anulado ? "bg-slate-50/70 opacity-60" : "hover:bg-slate-50/80"}>
+                      <tr key={g.id} className={g.anulado ? "bg-slate-50/70 dark:bg-slate-950/40 opacity-60" : "hover:bg-slate-50/80 dark:hover:bg-slate-800/50"}>
                         <td className="py-3.5 pr-4">
-                          <p className={`font-semibold ${g.anulado ? "line-through text-slate-500" : "text-slate-900"}`}>
+                          <p className={`font-semibold ${g.anulado ? "line-through text-slate-500 dark:text-slate-500" : "text-slate-900 dark:text-slate-100"}`}>
                             {g.categoria}
                           </p>
-                          {g.descripcion && <p className="text-xs text-slate-500">{g.descripcion}</p>}
+                          {g.descripcion && <p className="text-xs text-slate-500 dark:text-slate-400">{g.descripcion}</p>}
                         </td>
-                        <td className="py-3.5 pr-4 text-slate-700">{g.proveedor || "—"}</td>
+                        <td className="py-3.5 pr-4 text-slate-700 dark:text-slate-300">{g.proveedor || "—"}</td>
                         <td className="py-3.5 pr-4">
                           <Badge variant="default">
                             {REPARTO_LABELS[g.tipo_reparto]}
                             {g.inmueble_label ? ` (${g.inmueble_label})` : ""}
                           </Badge>
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-slate-900">
+                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                           {formatMoney(g.monto_base, base)}
                         </td>
                         <td className="py-3.5 pr-4">
@@ -352,13 +352,13 @@ export default function GastosPeriodosPage() {
                               href={g.archivo_factura_url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline"
                             >
                               <FileText className="h-3.5 w-3.5" /> Ver factura
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           ) : (
-                            <span className="text-xs text-slate-400">Sin adjunto</span>
+                            <span className="text-xs text-slate-400 dark:text-slate-500">Sin adjunto</span>
                           )}
                         </td>
                         <td className="py-3.5 text-right">
@@ -369,7 +369,7 @@ export default function GastosPeriodosPage() {
                               variant="ghost"
                               size="sm"
                               onClick={() => handleAnularGasto(g.id)}
-                              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/50"
                             >
                               <Ban className="h-3.5 w-3.5" />
                               Anular
