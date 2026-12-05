@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 from apps.core.models import TenantModel, TimeStampedModel
 
@@ -28,9 +29,69 @@ class Condominio(TimeStampedModel):
         return self.nombre
 
 
+class GrupoInmueble(TenantModel):
+    class Tipo(models.TextChoices):
+        EDIFICIO = "edificio", "Edificio"
+        TORRE = "torre", "Torre"
+        PISO = "piso", "Piso"
+        ZONA = "zona", "Zona / Sector"
+        MANZANA = "manzana", "Manzana"
+        OTRO = "otro", "Otro"
+
+    nombre = models.CharField(max_length=80)
+    tipo = models.CharField(max_length=15, choices=Tipo.choices, default=Tipo.TORRE)
+    padre = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="subgrupos"
+    )
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["condominio", "padre", "nombre"], name="uniq_grupo_condominio_padre_nombre"
+            ),
+            models.UniqueConstraint(
+                fields=["condominio", "nombre"],
+                condition=Q(padre__isnull=True),
+                name="uniq_grupo_raiz_condominio_nombre",
+            ),
+        ]
+
+    @property
+    def ruta_completa(self) -> str:
+        partes = [self.nombre]
+        actual = self.padre
+        vistos = {self.id}
+        while actual is not None and actual.id not in vistos:
+            vistos.add(actual.id)
+            partes.append(actual.nombre)
+            actual = actual.padre
+        return " / ".join(reversed(partes))
+
+    def __str__(self):
+        return self.ruta_completa
+
+
 class Inmueble(TenantModel):
+    class TipoUnidad(models.TextChoices):
+        APARTAMENTO = "apartamento", "Apartamento"
+        CASA = "casa", "Casa"
+        LOCAL_COMERCIAL = "local_comercial", "Local Comercial"
+        OFICINA = "oficina", "Oficina"
+        TOWNHOUSE = "townhouse", "Townhouse"
+        ESTACIONAMIENTO = "estacionamiento", "Estacionamiento"
+        DEPOSITO = "deposito", "Depósito"
+
     torre_o_zona = models.CharField(max_length=50, blank=True)
     identificador = models.CharField(max_length=50)
+    tipo_unidad = models.CharField(
+        max_length=20, choices=TipoUnidad.choices, default=TipoUnidad.APARTAMENTO
+    )
+    grupo = models.ForeignKey(
+        GrupoInmueble, null=True, blank=True, on_delete=models.PROTECT, related_name="inmuebles"
+    )
+    piso_o_nivel = models.CharField(max_length=30, blank=True, default="")
     alicuota = models.DecimalField(max_digits=8, decimal_places=5)
     propietario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="inmuebles_propios"

@@ -83,8 +83,20 @@ def _validar(condominio, cabecera, filas):
         vistos.add(clave)
         if alicuota is not None:
             total += alicuota
-        registros.append(dict(torre=torre, ident=ident, alicuota=alicuota, email=email,
-                              nombre=str(datos.get("propietario_nombre") or "").strip(), saldo=saldo))
+        registros.append(dict(
+            torre=torre,
+            ident=ident,
+            alicuota=alicuota,
+            email=email,
+            nombre=str(datos.get("propietario_nombre") or "").strip(),
+            saldo=saldo,
+            tipo_unidad=(
+                str(datos.get("tipo_unidad") or "").strip().lower()
+                if str(datos.get("tipo_unidad") or "").strip().lower() in dict(Inmueble.TipoUnidad.choices)
+                else Inmueble.TipoUnidad.APARTAMENTO
+            ),
+            piso_o_nivel=str(datos.get("piso_o_nivel") or "").strip(),
+        ))
     if not registros and not errores:
         errores.append("El archivo no contiene filas de datos.")
     if total > Decimal("100"):
@@ -107,6 +119,7 @@ def importar_inmuebles(condominio, archivo, usuario):
                 propietario.save()
             inmueble = Inmueble.objects.create(
                 condominio=condominio, torre_o_zona=r["torre"], identificador=r["ident"],
+                tipo_unidad=r["tipo_unidad"], piso_o_nivel=r["piso_o_nivel"],
                 alicuota=r["alicuota"], propietario=propietario, saldo_a_favor_base=r["saldo"],
             )
             registrar_auditoria(usuario, inmueble, "importar_excel", None,

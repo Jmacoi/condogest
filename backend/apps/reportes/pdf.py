@@ -2,7 +2,6 @@ from datetime import date
 from decimal import Decimal
 
 from django.template.loader import render_to_string
-from weasyprint import HTML
 
 from apps.core.money import ServicioError, q2
 from apps.finanzas.models import AvisoCobro
@@ -37,6 +36,8 @@ def equivalentes(monto, base, fecha=None):
 
 
 def _pdf(plantilla, contexto):
+    from weasyprint import HTML
+
     return HTML(string=render_to_string(plantilla, contexto)).write_pdf()
 
 

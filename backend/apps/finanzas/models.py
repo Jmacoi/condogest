@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from apps.core.models import NoDeleteModel, TenantModel, TimeStampedModel
@@ -51,6 +52,9 @@ class Gasto(NoDeleteModel, TenantModel):
     inmueble = models.ForeignKey(
         "condominios.Inmueble", null=True, blank=True, on_delete=models.PROTECT, related_name="gastos"
     )
+    grupo_objetivo = models.ForeignKey(
+        "condominios.GrupoInmueble", null=True, blank=True, on_delete=models.PROTECT, related_name="gastos"
+    )
     archivo_factura_url = models.URLField(null=True, blank=True)
     anulado = models.BooleanField(default=False)
 
@@ -82,3 +86,20 @@ class DetalleAvisoCobro(NoDeleteModel, TimeStampedModel):
     gasto = models.ForeignKey(Gasto, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     concepto = models.CharField(max_length=200)
     monto_correspondiente_base = models.DecimalField(max_digits=12, decimal_places=2)
+
+
+class PreferenciaDashboard(TimeStampedModel):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="preferencias_dashboard"
+    )
+    condominio = models.ForeignKey(
+        "condominios.Condominio", on_delete=models.CASCADE, related_name="preferencias_dashboard"
+    )
+    layout_json = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario", "condominio"], name="uniq_pref_dashboard_usuario_condo"
+            )
+        ]

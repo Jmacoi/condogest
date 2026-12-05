@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
   LayoutDashboard,
+  BarChart3,
   Home,
   Receipt,
   CheckCircle2,
@@ -23,6 +24,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/estadisticas", label: "Estadísticas", icon: BarChart3 },
   { href: "/inmuebles", label: "Inmuebles", icon: Home },
   { href: "/gastos", label: "Gastos y Periodos", icon: Receipt },
   { href: "/conciliacion", label: "Conciliación", icon: CheckCircle2 },

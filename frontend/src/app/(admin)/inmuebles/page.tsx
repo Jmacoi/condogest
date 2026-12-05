@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Upload, Search, CheckCircle2, AlertCircle, FileSpreadsheet, Download } from "lucide-react";
+import { Plus, Upload, Search, CheckCircle2, AlertCircle, FileSpreadsheet, Download, FolderTree } from "lucide-react";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatMoney } from "@/lib/format";
-import type { Inmueble } from "@/types/api";
+import { formatMoney, TIPO_GRUPO_LABELS, TIPO_UNIDAD_LABELS } from "@/lib/format";
+import type { GrupoInmueble, Inmueble, TipoGrupoInmueble, TipoUnidad } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Label } from "@/components/ui/input";
+import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 
@@ -19,20 +19,35 @@ export default function InmueblesPage() {
   const base = condo?.moneda_base ?? "USD";
 
   const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
+  const [grupos, setGrupos] = useState<GrupoInmueble[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [filterGrupo, setFilterGrupo] = useState("");
+  const [filterTipo, setFilterTipo] = useState("");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Modal crear
+  // Modal crear inmueble
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     torre_o_zona: "",
     identificador: "",
+    tipo_unidad: "apartamento" as TipoUnidad,
+    grupo: "",
+    piso_o_nivel: "",
     alicuota: "",
     propietario_email: "",
     propietario_nombre: "",
     saldo_a_favor_base: "0.00",
+  });
+
+  // Modal categorías / grupos
+  const [catOpen, setCatOpen] = useState(false);
+  const [savingCat, setSavingCat] = useState(false);
+  const [catForm, setCatForm] = useState({
+    nombre: "",
+    tipo: "edificio" as TipoGrupoInmueble,
+    padre: "",
   });
 
   // Modal importar Excel
@@ -46,14 +61,22 @@ export default function InmueblesPage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const res = await api.get<Inmueble[]>("/inmuebles/");
-      setInmuebles(res.data);
+      const params = new URLSearchParams();
+      if (filterGrupo) params.set("grupo", filterGrupo);
+      if (filterTipo) params.set("tipo_unidad", filterTipo);
+      const qStr = params.toString() ? `?${params.toString()}` : "";
+      const [iRes, gRes] = await Promise.all([
+        api.get<Inmueble[]>(`/inmuebles/${qStr}`),
+        api.get<GrupoInmueble[]>("/grupos-inmuebles/"),
+      ]);
+      setInmuebles(iRes.data);
+      setGrupos(gRes.data);
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los inmuebles.") });
     } finally {
       setLoading(false);
     }
-  }, [condoId]);
+  }, [condoId, filterGrupo, filterTipo]);
 
   useEffect(() => {
     void fetchInmuebles();
@@ -86,6 +109,9 @@ export default function InmueblesPage() {
       setForm({
         torre_o_zona: "",
         identificador: "",
+        tipo_unidad: "apartamento",
+        grupo: "",
+        piso_o_nivel: "",
         alicuota: "",
         propietario_email: "",
         propietario_nombre: "",
@@ -97,6 +123,26 @@ export default function InmueblesPage() {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo crear el inmueble.") });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleCreateCategoria(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingCat(true);
+    setFeedback(null);
+    try {
+      await api.post("/grupos-inmuebles/", {
+        nombre: catForm.nombre,
+        tipo: catForm.tipo,
+        padre: catForm.padre || null,
+      });
+      setCatForm({ nombre: "", tipo: "edificio", padre: "" });
+      setFeedback({ type: "success", text: "Categoría creada correctamente." });
+      await fetchInmuebles();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo crear la categoría.") });
+    } finally {
+      setSavingCat(false);
     }
   }
 
@@ -142,6 +188,10 @@ export default function InmueblesPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setCatOpen(true)}>
+            <FolderTree className="h-4 w-4" />
+            Categorías ({grupos.length})
+          </Button>
           <Button variant="outline" onClick={() => { setImportErrors([]); setImportOpen(true); }}>
             <Upload className="h-4 w-4" />
             Importar desde Excel
@@ -182,15 +232,43 @@ export default function InmueblesPage() {
               </Badge>
             </CardDescription>
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar apto, torre o propietario..."
-              className="pl-9"
-              aria-label="Buscar inmuebles"
-            />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Select
+              value={filterGrupo}
+              onChange={(e) => setFilterGrupo(e.target.value)}
+              aria-label="Filtrar por categoría"
+              className="w-full sm:w-44"
+            >
+              <option value="">Todas las categorías</option>
+              {grupos.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.ruta_completa}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={filterTipo}
+              onChange={(e) => setFilterTipo(e.target.value)}
+              aria-label="Filtrar por tipo de unidad"
+              className="w-full sm:w-40"
+            >
+              <option value="">Todos los tipos</option>
+              {(Object.keys(TIPO_UNIDAD_LABELS) as TipoUnidad[]).map((t) => (
+                <option key={t} value={t}>
+                  {TIPO_UNIDAD_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+            <div className="relative w-full sm:w-60">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar apto, torre o dueño..."
+                className="pl-9"
+                aria-label="Buscar inmuebles"
+              />
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -222,8 +300,16 @@ export default function InmueblesPage() {
                     return (
                       <tr key={inm.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                         <td className="py-3.5 pr-4">
-                          <p className="font-semibold text-slate-900 dark:text-slate-100">{inm.identificador}</p>
-                          {inm.torre_o_zona && <p className="text-xs text-slate-500 dark:text-slate-400">{inm.torre_o_zona}</p>}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-slate-900 dark:text-slate-100">{inm.identificador}</p>
+                            <Badge variant="default" className="text-[10px]">
+                              {TIPO_UNIDAD_LABELS[inm.tipo_unidad] ?? inm.tipo_unidad}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {inm.grupo_nombre || inm.torre_o_zona || "Sin categoría"}
+                            {inm.piso_o_nivel ? ` • Nivel ${inm.piso_o_nivel}` : ""}
+                          </p>
                         </td>
                         <td className="py-3.5 pr-4">
                           <p className="font-medium text-slate-800 dark:text-slate-200">{inm.propietario_nombre || "—"}</p>
@@ -263,12 +349,53 @@ export default function InmueblesPage() {
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
+              <Label htmlFor="inm-tipo">Tipo de Unidad</Label>
+              <Select
+                id="inm-tipo"
+                value={form.tipo_unidad}
+                onChange={(e) => setForm({ ...form, tipo_unidad: e.target.value as TipoUnidad })}
+              >
+                {(Object.keys(TIPO_UNIDAD_LABELS) as TipoUnidad[]).map((t) => (
+                  <option key={t} value={t}>
+                    {TIPO_UNIDAD_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="inm-grupo">Categoría (Edificio / Piso / Zona)</Label>
+              <Select
+                id="inm-grupo"
+                value={form.grupo}
+                onChange={(e) => setForm({ ...form, grupo: e.target.value })}
+              >
+                <option value="">Sin categoría asignada</option>
+                {grupos.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.ruta_completa}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
               <Label htmlFor="inm-torre">Torre o Zona</Label>
               <Input
                 id="inm-torre"
                 value={form.torre_o_zona}
                 onChange={(e) => setForm({ ...form, torre_o_zona: e.target.value })}
                 placeholder="Ej. Torre A"
+              />
+            </div>
+            <div>
+              <Label htmlFor="inm-piso">Piso / Nivel</Label>
+              <Input
+                id="inm-piso"
+                value={form.piso_o_nivel}
+                onChange={(e) => setForm({ ...form, piso_o_nivel: e.target.value })}
+                placeholder="Ej. Piso 4"
               />
             </div>
             <div>
@@ -342,6 +469,89 @@ export default function InmueblesPage() {
             </Button>
           </div>
         </form>
+      </Dialog>
+
+      {/* Modal Categorías Jerárquicas */}
+      <Dialog
+        open={catOpen}
+        onClose={() => setCatOpen(false)}
+        title="Categorías de Inmuebles"
+        description="Organiza edificios, torres, pisos, manzanas o zonas (incluso en jerarquía Edificio → Piso)."
+      >
+        <div className="space-y-5">
+          <form onSubmit={handleCreateCategoria} className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="cat-nombre">Nombre *</Label>
+                <Input
+                  id="cat-nombre"
+                  required
+                  value={catForm.nombre}
+                  onChange={(e) => setCatForm({ ...catForm, nombre: e.target.value })}
+                  placeholder="Ej. Edificio Norte o Piso 4"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cat-tipo">Tipo</Label>
+                <Select
+                  id="cat-tipo"
+                  value={catForm.tipo}
+                  onChange={(e) => setCatForm({ ...catForm, tipo: e.target.value as TipoGrupoInmueble })}
+                >
+                  {(Object.keys(TIPO_GRUPO_LABELS) as TipoGrupoInmueble[]).map((t) => (
+                    <option key={t} value={t}>
+                      {TIPO_GRUPO_LABELS[t]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="cat-padre">Categoría Padre (opcional)</Label>
+              <Select
+                id="cat-padre"
+                value={catForm.padre}
+                onChange={(e) => setCatForm({ ...catForm, padre: e.target.value })}
+              >
+                <option value="">Nivel raíz (sin padre)</option>
+                {grupos.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.ruta_completa}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" disabled={savingCat}>
+                <Plus className="h-3.5 w-3.5" />
+                {savingCat ? "Guardando..." : "Agregar Categoría"}
+              </Button>
+            </div>
+          </form>
+
+          <div className="space-y-2 max-h-60 overflow-y-auto">
+            {grupos.length === 0 ? (
+              <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-4">
+                Aún no has creado categorías para este condominio.
+              </p>
+            ) : (
+              grupos.map((g) => (
+                <div
+                  key={g.id}
+                  className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-sm"
+                >
+                  <div>
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{g.ruta_completa}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {TIPO_GRUPO_LABELS[g.tipo]} • {g.cantidad_inmuebles} unidades
+                    </p>
+                  </div>
+                  <Badge variant="default">{g.cantidad_inmuebles}</Badge>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       </Dialog>
 
       {/* Modal Importar Excel */}

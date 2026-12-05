@@ -35,10 +35,34 @@ export interface TasasSnapshot {
   eur_usd: string | null;
 }
 
+export type TipoGrupoInmueble = "edificio" | "torre" | "piso" | "zona" | "manzana" | "otro";
+export type TipoUnidad =
+  | "apartamento"
+  | "casa"
+  | "local_comercial"
+  | "oficina"
+  | "townhouse"
+  | "estacionamiento"
+  | "deposito";
+
+export interface GrupoInmueble {
+  id: string;
+  nombre: string;
+  tipo: TipoGrupoInmueble;
+  padre: string | null;
+  orden: number;
+  ruta_completa: string;
+  cantidad_inmuebles: number;
+}
+
 export interface Inmueble {
   id: string;
   torre_o_zona: string;
   identificador: string;
+  tipo_unidad: TipoUnidad;
+  grupo: string | null;
+  grupo_nombre: string | null;
+  piso_o_nivel: string;
   alicuota: string;
   saldo_a_favor_base: string;
   propietario_email: string;
@@ -68,6 +92,8 @@ export interface Gasto {
   tipo_reparto: "alicuota" | "cuota_fija" | "individual";
   inmueble: string | null;
   inmueble_label: string | null;
+  grupo_objetivo: string | null;
+  grupo_objetivo_label: string | null;
   archivo_factura_url: string | null;
   anulado: boolean;
   creado_en: string;
@@ -168,5 +194,92 @@ export interface ResidenteResumenData {
   inmuebles: ResidenteInmuebleResumen[];
   avisos: AvisoCobro[];
   pagos: Pago[];
+}
+
+export type WidgetSize = "sm" | "md" | "lg";
+
+export interface WidgetCatalogoItem {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  default_size: WidgetSize;
+  default_visible: boolean;
+}
+
+export interface WidgetLayoutItem {
+  id: string;
+  visible: boolean;
+  size: WidgetSize;
+}
+
+export interface EstadisticasWidgetsPayload {
+  kpi_tasas_bcv?: TasasSnapshot;
+  kpi_recaudacion_mes?: {
+    recaudacion_mes_base: string;
+    pagos_por_validar: number;
+  };
+  kpi_morosidad?: {
+    facturado_total_base: string;
+    deuda_total_base: string;
+    porcentaje_morosidad: string;
+    total_inmuebles: number;
+    inmuebles_solventes: number;
+    inmuebles_morosos: number;
+  };
+  kpi_fondo_reserva?: {
+    acumulado_base: string;
+    porcentaje_configurado: string;
+  };
+  chart_facturado_vs_recaudado?: {
+    periodo: string;
+    facturado_base: string;
+    recaudado_base: string;
+    pendiente_base: string;
+  }[];
+  chart_morosidad_por_categoria?: {
+    por_grupo: {
+      categoria: string;
+      facturado_base: string;
+      deuda_base: string;
+      morosidad_pct: string;
+    }[];
+    por_tipo_unidad: {
+      tipo: string;
+      facturado_base: string;
+      deuda_base: string;
+      morosidad_pct: string;
+    }[];
+  };
+  chart_metodos_pago?: {
+    metodo: MetodoPago;
+    label: string;
+    total_base: string;
+    cantidad: number;
+    porcentaje: string;
+  }[];
+  table_antiguedad_saldos?: {
+    rangos: {
+      id: string;
+      label: string;
+      monto_base: string;
+      avisos: number;
+    }[];
+    top_morosos: {
+      inmueble_id: string;
+      inmueble: string;
+      categoria: string;
+      propietario: string;
+      deuda_base: string;
+      avisos: number;
+      max_dias_mora: number;
+    }[];
+  };
+}
+
+export interface EstadisticasResponse {
+  moneda_base: MonedaBase;
+  catalogo: WidgetCatalogoItem[];
+  layout: WidgetLayoutItem[];
+  widgets: EstadisticasWidgetsPayload;
 }
 

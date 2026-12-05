@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from apps.condominios.models import Inmueble
+from apps.condominios.models import GrupoInmueble, Inmueble
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError, q2, repartir
 from apps.core.notificaciones import encolar_tarea
@@ -50,20 +50,49 @@ def _fecha_vencimiento(periodo, dia):
     return date(periodo.anio, periodo.mes, min(dia, ultimo))
 
 
+def _ids_grupo_y_descendientes(condominio_id, grupo_id):
+    """Devuelve el conjunto de IDs del grupo y todos sus subgrupos en el condominio."""
+    grupos = list(GrupoInmueble.objects.filter(condominio_id=condominio_id).values_list("id", "padre_id"))
+    hijos_por_padre = {}
+    for gid, pid in grupos:
+        hijos_por_padre.setdefault(pid, []).append(gid)
+    resultado = set()
+    pila = [grupo_id]
+    while pila:
+        actual = pila.pop()
+        if actual in resultado:
+            continue
+        resultado.add(actual)
+        pila.extend(hijos_por_padre.get(actual, []))
+    return resultado
+
+
 def _aportes_gasto(gasto, inmuebles):
-    """Devuelve {inmueble_id: monto} con centavos exactos para un gasto."""
+    """Devuelve {inmueble_id: monto} con centavos exactos para un gasto (soporta grupo_objetivo jerárquico)."""
     if gasto.tipo_reparto == Gasto.Reparto.INDIVIDUAL:
         if gasto.inmueble_id is None:
             raise ServicioError("Gasto individual sin inmueble asignado.")
         return {gasto.inmueble_id: q2(gasto.monto_base)}
+
+    objetivo = inmuebles
+    if gasto.grupo_objetivo_id is not None:
+        ids_grupos = _ids_grupo_y_descendientes(gasto.condominio_id, gasto.grupo_objetivo_id)
+        objetivo = [i for i in inmuebles if i.grupo_id in ids_grupos]
+        if not objetivo:
+            raise ServicioError(f"El grupo '{gasto.grupo_objetivo}' no tiene inmuebles asignados.")
+
     if gasto.tipo_reparto == Gasto.Reparto.ALICUOTA:
-        pesos = [i.alicuota for i in inmuebles]
-        if sum(pesos) != Decimal("100"):
-            raise ServicioError(f"Las alícuotas suman {sum(pesos)} y deben sumar 100 para repartir por alícuota.")
+        pesos = [i.alicuota for i in objetivo]
+        suma = sum(pesos)
+        if gasto.grupo_objetivo_id is None:
+            if suma != Decimal("100"):
+                raise ServicioError(f"Las alícuotas suman {suma} y deben sumar 100 para repartir por alícuota.")
+        elif suma <= Decimal("0"):
+            raise ServicioError("Las alícuotas del grupo objetivo deben ser mayores a 0.")
     else:  # cuota_fija: partes iguales
-        pesos = [Decimal("1")] * len(inmuebles)
+        pesos = [Decimal("1")] * len(objetivo)
     partes = repartir(gasto.monto_base, pesos)
-    return {i.id: m for i, m in zip(inmuebles, partes)}
+    return {i.id: m for i, m in zip(objetivo, partes)}
 
 
 @transaction.atomic
@@ -73,7 +102,9 @@ def generar_avisos_periodo(periodo_id, usuario):
     if periodo.estado != Periodo.Estado.BORRADOR:
         raise ServicioError("Solo se pueden emitir avisos de un periodo en borrador.")
 
-    gastos = list(Gasto.objects.filter(periodo=periodo, anulado=False).select_related("inmueble"))
+    gastos = list(
+        Gasto.objects.filter(periodo=periodo, anulado=False).select_related("inmueble", "grupo_objetivo")
+    )
     if not gastos:
         raise ServicioError("El periodo no tiene gastos activos.")
     inmuebles = list(

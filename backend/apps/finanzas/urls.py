@@ -15,12 +15,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.condominios.models import Inmueble
+from apps.condominios.models import GrupoInmueble, Inmueble
 from apps.core.money import ServicioError, q2
 from apps.pagos.models import Pago
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
+from .estadisticas import CATALOGO_WIDGETS, calcular_widgets, guardar_layout_usuario, obtener_layout_usuario
 from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
 from .services import anular_gasto, convertir_moneda, generar_avisos_periodo, obtener_tasa_ves
 
@@ -156,6 +157,7 @@ class EmitirPeriodoView(APIView):
 # -------------------------------------------------------------- Gastos -----
 class GastoSerializer(serializers.ModelSerializer):
     inmueble_label = serializers.SerializerMethodField()
+    grupo_objetivo_label = serializers.SerializerMethodField()
 
     class Meta:
         model = Gasto
@@ -169,13 +171,18 @@ class GastoSerializer(serializers.ModelSerializer):
             "tipo_reparto",
             "inmueble",
             "inmueble_label",
+            "grupo_objetivo",
+            "grupo_objetivo_label",
             "archivo_factura_url",
             "anulado",
             "creado_en",
         ]
 
-    def get_inmueble_label(self, obj):
+    def get_inmueble_label(self, obj) -> str | None:
         return str(obj.inmueble) if obj.inmueble_id else None
+
+    def get_grupo_objetivo_label(self, obj) -> str | None:
+        return obj.grupo_objetivo.ruta_completa if obj.grupo_objetivo_id else None
 
 
 class GastoCreateSerializer(serializers.Serializer):
@@ -186,6 +193,7 @@ class GastoCreateSerializer(serializers.Serializer):
     monto_base = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
     tipo_reparto = serializers.ChoiceField(choices=Gasto.Reparto.choices)
     inmueble = serializers.UUIDField(required=False, allow_null=True)
+    grupo_objetivo = serializers.UUIDField(required=False, allow_null=True)
     archivo_factura_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
 
 
@@ -194,7 +202,11 @@ class GastoListCreateView(APIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get(self, request):
-        qs = Gasto.objects.filter(condominio=request.condominio).select_related("inmueble", "periodo").order_by("-creado_en")
+        qs = (
+            Gasto.objects.filter(condominio=request.condominio)
+            .select_related("inmueble", "grupo_objetivo__padre", "periodo")
+            .order_by("-creado_en")
+        )
         periodo_id = request.query_params.get("periodo")
         if periodo_id:
             qs = qs.filter(periodo_id=periodo_id)
@@ -206,6 +218,8 @@ class GastoListCreateView(APIView):
         data = request.data.copy()
         if data.get("inmueble") == "":
             data["inmueble"] = None
+        if data.get("grupo_objetivo") == "":
+            data["grupo_objetivo"] = None
         ser = GastoCreateSerializer(data=data)
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
@@ -218,10 +232,15 @@ class GastoListCreateView(APIView):
             )
 
         inmueble = None
+        grupo_objetivo = None
         if v["tipo_reparto"] == Gasto.Reparto.INDIVIDUAL:
             if not v.get("inmueble"):
                 return Response({"detail": "Un gasto individual requiere seleccionar un inmueble."}, status=400)
             inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=v["inmueble"])
+        elif v.get("grupo_objetivo"):
+            grupo_objetivo = get_object_or_404(
+                GrupoInmueble.objects.filter(condominio=request.condominio), pk=v["grupo_objetivo"]
+            )
 
         factura_url = v.get("archivo_factura_url") or None
         archivo = request.FILES.get("archivo_factura")
@@ -239,6 +258,7 @@ class GastoListCreateView(APIView):
             monto_base=v["monto_base"],
             tipo_reparto=v["tipo_reparto"],
             inmueble=inmueble,
+            grupo_objetivo=grupo_objetivo,
             archivo_factura_url=factura_url,
         )
         return Response(GastoSerializer(gasto).data, status=status.HTTP_201_CREATED)
@@ -492,6 +512,41 @@ class ResidenteResumenView(APIView):
         )
 
 
+# -------------------------------------------------- Estadísticas Modulares --
+class EstadisticasWidgetsView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        layout = obtener_layout_usuario(request.user, request.condominio)
+        raw_ids = (request.query_params.get("widgets") or "").strip()
+        if raw_ids:
+            solicitados = {w.strip() for w in raw_ids.split(",") if w.strip()}
+        else:
+            solicitados = {item["id"] for item in layout if item.get("visible", True)}
+        return Response(
+            {
+                "moneda_base": request.condominio.moneda_base,
+                "catalogo": CATALOGO_WIDGETS,
+                "layout": layout,
+                "widgets": calcular_widgets(request.condominio, solicitados),
+            }
+        )
+
+
+class PreferenciasDashboardView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        return Response({"layout": obtener_layout_usuario(request.user, request.condominio)})
+
+    def put(self, request):
+        layout = request.data.get("layout")
+        if not isinstance(layout, list):
+            return Response({"detail": "Se esperaba una lista en el campo 'layout'."}, status=400)
+        guardado = guardar_layout_usuario(request.user, request.condominio, layout)
+        return Response({"layout": guardado})
+
+
 urlpatterns = [
     path("tasas/hoy/", TasasHoyView.as_view(), name="tasas-hoy"),
     path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
@@ -500,6 +555,8 @@ urlpatterns = [
     path("gastos/<uuid:pk>/anular/", AnularGastoView.as_view(), name="gastos-anular"),
     path("avisos/", AvisoListView.as_view(), name="avisos-list"),
     path("dashboard/", DashboardAdminView.as_view(), name="dashboard-admin"),
+    path("estadisticas/widgets/", EstadisticasWidgetsView.as_view(), name="estadisticas-widgets"),
+    path("estadisticas/preferencias/", PreferenciasDashboardView.as_view(), name="estadisticas-preferencias"),
     path("residente/resumen/", ResidenteResumenView.as_view(), name="residente-resumen"),
 ]
 

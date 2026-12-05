@@ -14,7 +14,7 @@ import {
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, formatMonthYear } from "@/lib/format";
-import type { Gasto, Inmueble, Periodo } from "@/types/api";
+import type { Gasto, GrupoInmueble, Inmueble, Periodo } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -37,6 +37,7 @@ export default function GastosPeriodosPage() {
   const [selectedPeriodoId, setSelectedPeriodoId] = useState<string>("");
   const [gastos, setGastos] = useState<Gasto[]>([]);
   const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
+  const [grupos, setGrupos] = useState<GrupoInmueble[]>([]);
   const [loading, setLoading] = useState(true);
   const [emitting, setEmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -58,6 +59,7 @@ export default function GastosPeriodosPage() {
     monto_base: "",
     tipo_reparto: "alicuota" as Gasto["tipo_reparto"],
     inmueble: "",
+    grupo_objetivo: "",
   });
   const [facturaFile, setFacturaFile] = useState<File | null>(null);
 
@@ -65,12 +67,14 @@ export default function GastosPeriodosPage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const [pRes, iRes] = await Promise.all([
+      const [pRes, iRes, gRes] = await Promise.all([
         api.get<Periodo[]>("/periodos/"),
         api.get<Inmueble[]>("/inmuebles/"),
+        api.get<GrupoInmueble[]>("/grupos-inmuebles/"),
       ]);
       setPeriodos(pRes.data);
       setInmuebles(iRes.data);
+      setGrupos(gRes.data);
       setSelectedPeriodoId((prev) =>
         pRes.data.some((p) => p.id === prev) ? prev : (pRes.data[0]?.id ?? "")
       );
@@ -142,6 +146,8 @@ export default function GastosPeriodosPage() {
       fd.append("tipo_reparto", gastoForm.tipo_reparto);
       if (gastoForm.tipo_reparto === "individual" && gastoForm.inmueble) {
         fd.append("inmueble", gastoForm.inmueble);
+      } else if (gastoForm.tipo_reparto !== "individual" && gastoForm.grupo_objetivo) {
+        fd.append("grupo_objetivo", gastoForm.grupo_objetivo);
       }
       if (facturaFile) {
         fd.append("archivo_factura", facturaFile);
@@ -155,6 +161,7 @@ export default function GastosPeriodosPage() {
         monto_base: "",
         tipo_reparto: "alicuota",
         inmueble: "",
+        grupo_objetivo: "",
       });
       setFacturaFile(null);
       setFeedback({ type: "success", text: "Gasto registrado correctamente." });
@@ -341,6 +348,7 @@ export default function GastosPeriodosPage() {
                           <Badge variant="default">
                             {REPARTO_LABELS[g.tipo_reparto]}
                             {g.inmueble_label ? ` (${g.inmueble_label})` : ""}
+                            {g.grupo_objetivo_label ? ` • ${g.grupo_objetivo_label}` : ""}
                           </Badge>
                         </td>
                         <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-slate-900 dark:text-slate-100">
@@ -492,7 +500,7 @@ export default function GastosPeriodosPage() {
             </div>
           </div>
 
-          {gastoForm.tipo_reparto === "individual" && (
+          {gastoForm.tipo_reparto === "individual" ? (
             <div>
               <Label htmlFor="g-inm">Inmueble Asignado *</Label>
               <Select
@@ -510,7 +518,23 @@ export default function GastosPeriodosPage() {
                 ))}
               </Select>
             </div>
-          )}
+          ) : grupos.length > 0 ? (
+            <div>
+              <Label htmlFor="g-grupo">Aplicar solo a Categoría / Edificio (opcional)</Label>
+              <Select
+                id="g-grupo"
+                value={gastoForm.grupo_objetivo}
+                onChange={(e) => setGastoForm({ ...gastoForm, grupo_objetivo: e.target.value })}
+              >
+                <option value="">Todo el condominio</option>
+                {grupos.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.ruta_completa}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
 
           <div>
             <Label htmlFor="g-desc">Descripción</Label>

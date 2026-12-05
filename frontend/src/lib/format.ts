@@ -1,6 +1,14 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { MetodoPago, MonedaBase, MonedaOriginal, RolUsuario, TasasSnapshot } from "@/types/api";
+import type {
+  MetodoPago,
+  MonedaBase,
+  MonedaOriginal,
+  RolUsuario,
+  TasasSnapshot,
+  TipoGrupoInmueble,
+  TipoUnidad,
+} from "@/types/api";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -62,6 +70,25 @@ export const ROL_LABELS: Record<RolUsuario, string> = {
   junta: "Junta de Condominio",
   propietario: "Propietario",
   inquilino: "Inquilino",
+};
+
+export const TIPO_UNIDAD_LABELS: Record<TipoUnidad, string> = {
+  apartamento: "Apartamento",
+  casa: "Casa",
+  local_comercial: "Local Comercial",
+  oficina: "Oficina",
+  townhouse: "Townhouse",
+  estacionamiento: "Estacionamiento",
+  deposito: "Depósito",
+};
+
+export const TIPO_GRUPO_LABELS: Record<TipoGrupoInmueble, string> = {
+  edificio: "Edificio",
+  torre: "Torre",
+  piso: "Piso",
+  zona: "Zona / Sector",
+  manzana: "Manzana",
+  otro: "Otro",
 };
 
 export function isAdminRole(rol: RolUsuario | null | undefined): boolean {
