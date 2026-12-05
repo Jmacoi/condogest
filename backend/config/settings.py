@@ -1,6 +1,7 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from celery.schedules import crontab
 from corsheaders.defaults import default_headers
@@ -59,9 +60,25 @@ TEMPLATES = [{
 }]
 
 # PostgreSQL es la base oficial. SQLite solo si DB_ENGINE=sqlite (pruebas locales sin Docker).
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if os.getenv("DB_ENGINE") == "sqlite":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+elif DATABASE_URL:
+    _parsed = urlparse(DATABASE_URL)
+    DATABASES = {"default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote(_parsed.path.lstrip("/") or "postgres"),
+        "USER": unquote(_parsed.username or "postgres"),
+        "PASSWORD": unquote(_parsed.password or ""),
+        "HOST": _parsed.hostname or "localhost",
+        "PORT": str(_parsed.port or 5432),
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+        "OPTIONS": {"sslmode": os.getenv("POSTGRES_SSLMODE", "require")},
+    }}
 else:
+    _pg_opts = {}
+    if os.getenv("POSTGRES_SSLMODE"):
+        _pg_opts["sslmode"] = os.getenv("POSTGRES_SSLMODE")
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("POSTGRES_DB", "condominios"),
@@ -69,11 +86,12 @@ else:
         "PASSWORD": os.getenv("POSTGRES_PASSWORD", "condominios"),
         "HOST": os.getenv("POSTGRES_HOST", "localhost"),
         "PORT": os.getenv("POSTGRES_PORT", "5432"),
+        "OPTIONS": _pg_opts,
     }}
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0").strip()
 
-if os.getenv("CACHE_BACKEND") == "locmem" or os.getenv("DB_ENGINE") == "sqlite":
+if os.getenv("CACHE_BACKEND") == "locmem" or os.getenv("DB_ENGINE") == "sqlite" or not REDIS_URL:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 else:
     CACHES = {
