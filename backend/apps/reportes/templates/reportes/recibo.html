@@ -1,0 +1,19 @@
+{% extends "reportes/base.html" %}
+{% block contenido %}
+<h2>RECIBO DE PAGO CONCILIADO</h2>
+<table class="meta">
+  <tr><td><b>Inmueble:</b> {{ inmueble.torre_o_zona }} {{ inmueble.identificador }}</td><td><b>Fecha de pago:</b> {{ pago.fecha_pago|date:"d/m/Y" }}</td></tr>
+  <tr><td><b>Método:</b> {{ pago.get_metodo_display }}</td><td><b>Referencia:</b> {{ pago.referencia|default:"—" }}</td></tr>
+  <tr><td><b>Monto original:</b> {{ monto_original }} {{ pago.moneda_original }}</td><td><b>Tasa aplicada:</b> {{ pago.tasa_aplicada }}</td></tr>
+  <tr><td><b>Equivalente conciliado:</b> {{ equivalente }} {{ base }}</td><td><b>Validado por:</b> {{ pago.validado_por.nombre_completo|default:pago.validado_por.email }}</td></tr>
+</table>
+<table>
+  <thead><tr><th>Aviso</th><th>Periodo</th><th class="num">Aplicado ({{ base }})</th></tr></thead>
+  <tbody>
+  {% for numero, periodo, monto in aplicaciones %}<tr><td>{{ numero }}</td><td>{{ periodo }}</td><td class="num">{{ monto }}</td></tr>{% endfor %}
+  <tr class="total"><td colspan="2">Excedente abonado a saldo a favor</td><td class="num">{{ excedente }}</td></tr>
+  </tbody>
+</table>
+<p class="small">Documento generado automáticamente. Pago N° {{ pago.id }}.</p>
+{% endblock %}
+

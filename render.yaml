@@ -1,0 +1,119 @@
+services:
+  - type: web
+    name: condogest-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health/
+    startCommand: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 3 --timeout 120"
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_HOSTS
+        value: "*"
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: condogest-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: condogest-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: condogest-db
+          property: password
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: condogest-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: condogest-db
+          property: port
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: condogest-redis
+          property: connectionString
+      - key: EMAIL_PROVIDER
+        value: "resend"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  - type: worker
+    name: condogest-celery
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    startCommand: celery -A config worker -B -l info
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: condogest-backend
+          envVarKey: SECRET_KEY
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: condogest-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: condogest-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: condogest-db
+          property: password
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: condogest-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: condogest-db
+          property: port
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: condogest-redis
+          property: connectionString
+      - key: EMAIL_PROVIDER
+        value: "resend"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+
+  - type: web
+    name: condogest-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile.prod
+    dockerContext: ./frontend
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+
+  - type: redis
+    name: condogest-redis
+    ipAllowList: []
+
+databases:
+  - name: condogest-db
+    postgresMajorVersion: "16"
+

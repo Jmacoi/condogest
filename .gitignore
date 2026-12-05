@@ -1,0 +1,13 @@
+.env
+.env.prod
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+db.sqlite3
+celerybeat-schedule
+node_modules/
+frontend/.next/
+*.tsbuildinfo
+backend/staticfiles/
+backend/media/

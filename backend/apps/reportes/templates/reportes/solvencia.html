@@ -1,0 +1,13 @@
+{% extends "reportes/base.html" %}
+{% block contenido %}
+<h2 style="text-align:center; font-size:15pt; margin-top:30px;">CARTA DE SOLVENCIA</h2>
+<p style="margin-top:30px; line-height:1.8; text-align:justify;">
+  Quien suscribe, en representación de la administración del condominio <b>{{ condominio.nombre }}</b> (RIF {{ condominio.rif }}),
+  hace constar que el inmueble <b>{{ inmueble.torre_o_zona }} {{ inmueble.identificador }}</b>, propiedad de
+  <b>{{ inmueble.propietario.nombre_completo|default:inmueble.propietario.email }}</b>,
+  se encuentra <b>SOLVENTE</b> con las obligaciones de condominio a la fecha de emisión, sin deuda pendiente (0,00 {{ condominio.moneda_base }}).
+</p>
+<p style="margin-top:20px;">Emitida el {{ hoy }}.</p>
+<div class="firma"><div>Administración — {{ condominio.nombre }}</div></div>
+{% endblock %}
+

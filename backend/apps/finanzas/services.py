@@ -1,0 +1,172 @@
+import calendar
+from datetime import date
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.condominios.models import Inmueble
+from apps.core.audit import registrar_auditoria
+from apps.core.money import ServicioError, q2, repartir
+from apps.core.notificaciones import encolar_tarea
+from apps.core.tasks import notificar_avisos_periodo_task
+
+from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
+
+MONEDAS = {"VES", "USD", "EUR"}
+
+
+# ---------------------------------------------------------------- Tasas ----
+def obtener_tasa_ves(moneda, fecha):
+    """Bs por 1 unidad de `moneda` (BCV). Usa la tasa más reciente <= fecha (fines de semana/feriados)."""
+    if moneda == "VES":
+        return Decimal("1")
+    tasa = (
+        TasaCambio.objects.filter(moneda=moneda, fuente="BCV", fecha__lte=fecha)
+        .order_by("-fecha")
+        .first()
+    )
+    if tasa is None:
+        raise ServicioError(f"No hay tasa BCV de {moneda} disponible para {fecha}.")
+    return tasa.tasa_ves
+
+
+def factor_conversion(moneda_origen, moneda_destino, fecha):
+    if moneda_origen not in MONEDAS or moneda_destino not in MONEDAS:
+        raise ServicioError("Moneda no soportada.")
+    if moneda_origen == moneda_destino:
+        return Decimal("1")
+    # VES->USD/EUR: 1/tasa | USD/EUR->VES: tasa | EUR<->USD: tasa_eur/tasa_usd (cruzada BCV)
+    return obtener_tasa_ves(moneda_origen, fecha) / obtener_tasa_ves(moneda_destino, fecha)
+
+
+def convertir_moneda(monto, moneda_origen, moneda_destino, fecha):
+    return q2(Decimal(monto) * factor_conversion(moneda_origen, moneda_destino, fecha))
+
+
+# ------------------------------------------------------------- Avisos ------
+def _fecha_vencimiento(periodo, dia):
+    ultimo = calendar.monthrange(periodo.anio, periodo.mes)[1]
+    return date(periodo.anio, periodo.mes, min(dia, ultimo))
+
+
+def _aportes_gasto(gasto, inmuebles):
+    """Devuelve {inmueble_id: monto} con centavos exactos para un gasto."""
+    if gasto.tipo_reparto == Gasto.Reparto.INDIVIDUAL:
+        if gasto.inmueble_id is None:
+            raise ServicioError("Gasto individual sin inmueble asignado.")
+        return {gasto.inmueble_id: q2(gasto.monto_base)}
+    if gasto.tipo_reparto == Gasto.Reparto.ALICUOTA:
+        pesos = [i.alicuota for i in inmuebles]
+        if sum(pesos) != Decimal("100"):
+            raise ServicioError(f"Las alícuotas suman {sum(pesos)} y deben sumar 100 para repartir por alícuota.")
+    else:  # cuota_fija: partes iguales
+        pesos = [Decimal("1")] * len(inmuebles)
+    partes = repartir(gasto.monto_base, pesos)
+    return {i.id: m for i, m in zip(inmuebles, partes)}
+
+
+@transaction.atomic
+def generar_avisos_periodo(periodo_id, usuario):
+    periodo = Periodo.objects.select_for_update().select_related("condominio").get(pk=periodo_id)
+    condominio = periodo.condominio
+    if periodo.estado != Periodo.Estado.BORRADOR:
+        raise ServicioError("Solo se pueden emitir avisos de un periodo en borrador.")
+
+    gastos = list(Gasto.objects.filter(periodo=periodo, anulado=False).select_related("inmueble"))
+    if not gastos:
+        raise ServicioError("El periodo no tiene gastos activos.")
+    inmuebles = list(
+        Inmueble.objects.select_for_update().filter(condominio=condominio).order_by("torre_o_zona", "identificador")
+    )
+    if not inmuebles:
+        raise ServicioError("El condominio no tiene inmuebles.")
+
+    lineas = {i.id: [] for i in inmuebles}  # inmueble_id -> [(gasto, concepto, monto)]
+    for g in gastos:
+        for inmueble_id, monto in _aportes_gasto(g, inmuebles).items():
+            if monto:
+                lineas[inmueble_id].append((g, g.categoria, monto))
+
+    vencimiento = _fecha_vencimiento(periodo, condominio.dia_vencimiento)
+    avisos = []
+    secuencia = 0
+    for inmueble in inmuebles:
+        items = lineas[inmueble.id]
+        if not items:
+            continue
+        subtotal = sum(m for _, _, m in items)
+        fondo = q2(subtotal * condominio.porcentaje_fondo_reserva / Decimal("100"))
+        total = subtotal + fondo
+        secuencia += 1
+        aviso = AvisoCobro.objects.create(
+            condominio=condominio,
+            inmueble=inmueble,
+            periodo=periodo,
+            numero_recibo=f"{periodo.anio}{periodo.mes:02d}-{secuencia:04d}",
+            monto_total_base=total,
+            fecha_vencimiento=vencimiento,
+        )
+        DetalleAvisoCobro.objects.bulk_create(
+            [
+                DetalleAvisoCobro(aviso_cobro=aviso, gasto=g, concepto=c, monto_correspondiente_base=m)
+                for g, c, m in items
+            ]
+            + (
+                [DetalleAvisoCobro(aviso_cobro=aviso, concepto="Fondo de reserva", monto_correspondiente_base=fondo)]
+                if fondo
+                else []
+            )
+        )
+        # Descuento automático del saldo a favor
+        if inmueble.saldo_a_favor_base > 0:
+            descuento = min(inmueble.saldo_a_favor_base, total)
+            antes = {"saldo_a_favor_base": inmueble.saldo_a_favor_base}
+            inmueble.saldo_a_favor_base -= descuento
+            inmueble.save(update_fields=["saldo_a_favor_base", "actualizado_en"])
+            aviso.monto_pagado_base = descuento
+            aviso.estado = AvisoCobro.Estado.PAGADO if descuento == total else AvisoCobro.Estado.PARCIAL
+            aviso.save(update_fields=["monto_pagado_base", "estado", "actualizado_en"])
+            registrar_auditoria(
+                usuario, inmueble, "aplicar_saldo_a_favor", antes,
+                {"saldo_a_favor_base": inmueble.saldo_a_favor_base, "aviso": aviso.numero_recibo, "descuento": descuento},
+            )
+        avisos.append(aviso)
+
+    periodo.estado = Periodo.Estado.EMITIDO
+    periodo.fecha_emision = timezone.localdate()
+    periodo.save(update_fields=["estado", "fecha_emision", "actualizado_en"])
+    registrar_auditoria(
+        usuario, periodo, "emitir_avisos", {"estado": "borrador"},
+        {"estado": "emitido", "avisos": len(avisos), "total_base": sum(a.monto_total_base for a in avisos)},
+    )
+    encolar_tarea(notificar_avisos_periodo_task, str(periodo.id))
+    return avisos
+
+
+# ---------------------------------------------------------- Anulaciones ----
+@transaction.atomic
+def anular_gasto(gasto_id, usuario, motivo=""):
+    gasto = Gasto.objects.select_for_update().select_related("periodo").get(pk=gasto_id)
+    if gasto.anulado:
+        raise ServicioError("El gasto ya está anulado.")
+    if gasto.periodo.estado != Periodo.Estado.BORRADOR:
+        raise ServicioError("No se puede anular un gasto de un periodo ya emitido; use una nota de crédito/débito.")
+    gasto.anulado = True
+    gasto.save(update_fields=["anulado", "actualizado_en"])
+    registrar_auditoria(usuario, gasto, "anular", {"anulado": False}, {"anulado": True, "motivo": motivo})
+    return gasto
+
+
+@transaction.atomic
+def anular_aviso(aviso_id, usuario, motivo=""):
+    aviso = AvisoCobro.objects.select_for_update().get(pk=aviso_id)
+    if aviso.estado == AvisoCobro.Estado.ANULADO:
+        raise ServicioError("El aviso ya está anulado.")
+    if aviso.monto_pagado_base > 0:
+        raise ServicioError("El aviso tiene pagos aplicados; no se puede anular.")
+    antes = {"estado": aviso.estado}
+    aviso.estado = AvisoCobro.Estado.ANULADO
+    aviso.save(update_fields=["estado", "actualizado_en"])
+    registrar_auditoria(usuario, aviso, "anular", antes, {"estado": "anulado", "motivo": motivo})
+    return aviso

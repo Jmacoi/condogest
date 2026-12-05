@@ -1,0 +1,28 @@
+{% extends "reportes/base.html" %}
+{% block contenido %}
+<h2>AVISO DE COBRO N° {{ aviso.numero_recibo }}</h2>
+<table class="meta">
+  <tr><td><b>Inmueble:</b> {{ inmueble.torre_o_zona }} {{ inmueble.identificador }}</td><td><b>Alícuota aplicada:</b> {{ inmueble.alicuota }}%</td></tr>
+  <tr><td><b>Propietario:</b> {{ inmueble.propietario.nombre_completo|default:inmueble.propietario.email }}</td><td><b>Periodo:</b> {{ periodo.mes|stringformat:"02d" }}/{{ periodo.anio }}</td></tr>
+  <tr><td><b>Vencimiento:</b> {{ aviso.fecha_vencimiento|date:"d/m/Y" }}</td><td><b>Estado:</b> {{ aviso.get_estado_display|upper }}</td></tr>
+</table>
+<table>
+  <thead><tr><th>Concepto</th><th class="num">Monto ({{ base }})</th></tr></thead>
+  <tbody>
+  {% for concepto, monto in detalles %}<tr><td>{{ concepto }}</td><td class="num">{{ monto }}</td></tr>{% endfor %}
+  <tr class="total"><td>TOTAL DEL AVISO</td><td class="num">{{ total }} {{ base }}</td></tr>
+  <tr><td>Abonado</td><td class="num">{{ pagado }} {{ base }}</td></tr>
+  <tr class="total"><td>SALDO PENDIENTE</td><td class="num">{{ saldo }} {{ base }}</td></tr>
+  </tbody>
+</table>
+<div class="box">
+  <h3>Equivalente del saldo pendiente al día {% if equiv %}{{ equiv.fecha }}{% endif %}</h3>
+  {% if equiv %}
+  <table class="meta">
+    <tr><td><b>Bolívares (BCV):</b> Bs. {{ equiv.ves }}</td><td><b>{{ equiv.otra_moneda }}:</b> {{ equiv.otra }}</td></tr>
+  </table>
+  <p class="small">Tasas oficiales BCV — {{ base }}: {{ equiv.tasa_base }} Bs · {{ equiv.otra_moneda }}: {{ equiv.tasa_otra }} Bs. Montos referenciales; el pago se concilia a la tasa de la fecha de pago.</p>
+  {% else %}<p class="small">Tasa BCV no disponible.</p>{% endif %}
+</div>
+{% endblock %}
+

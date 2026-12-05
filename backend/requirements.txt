@@ -1,0 +1,15 @@
+Django>=5.1,<5.3
+djangorestframework
+djangorestframework-simplejwt
+django-cors-headers
+drf-spectacular
+celery
+redis
+psycopg[binary]
+python-dotenv
+gunicorn
+whitenoise
+pytest
+pytest-django
+weasyprint
+openpyxl

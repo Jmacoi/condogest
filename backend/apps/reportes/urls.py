@@ -1,0 +1,13 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("avisos/<uuid:pk>/pdf/", views.AvisoPdfView.as_view(), name="aviso-pdf"),
+    path("pagos/<uuid:pk>/recibo/", views.ReciboPdfView.as_view(), name="recibo-pdf"),
+    path("inmuebles/<uuid:pk>/solvencia/", views.SolvenciaPdfView.as_view(), name="solvencia-pdf"),
+    path("morosidad.xlsx", views.MorosidadXlsxView.as_view(), name="morosidad-xlsx"),
+    path("gastos.xlsx", views.GastosXlsxView.as_view(), name="gastos-xlsx"),
+    path("pagos.xlsx", views.PagosXlsxView.as_view(), name="pagos-xlsx"),
+]
+

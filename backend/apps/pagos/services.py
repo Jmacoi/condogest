@@ -1,0 +1,112 @@
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.condominios.models import Inmueble
+from apps.core.audit import registrar_auditoria
+from apps.core.money import ServicioError, q2
+from apps.core.notificaciones import encolar_tarea
+from apps.core.tasks import notificar_pago_aprobado_task, notificar_pago_rechazado_task
+from apps.finanzas.models import AvisoCobro
+from apps.finanzas.services import convertir_moneda, factor_conversion
+from apps.usuarios.models import MiembroCondominio, Rol
+
+from .models import AplicacionPago, Pago
+
+ROLES_VALIDADORES = {Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA}
+
+
+def reportar_pago(inmueble, usuario, fecha_pago, metodo, moneda_original, monto_original, **extra):
+    """Crea un pago `por_validar` calculando tasa y equivalente en moneda base a la tasa BCV de `fecha_pago`."""
+    base = inmueble.condominio.moneda_base
+    monto_original = Decimal(monto_original)
+    if monto_original <= 0:
+        raise ServicioError("El monto debe ser mayor que cero.")
+    return Pago.objects.create(
+        condominio=inmueble.condominio,
+        inmueble=inmueble,
+        usuario_reporta=usuario,
+        fecha_pago=fecha_pago,
+        metodo=metodo,
+        moneda_original=moneda_original,
+        monto_original=monto_original,
+        tasa_aplicada=factor_conversion(moneda_original, base, fecha_pago).quantize(Decimal("0.000001")),
+        monto_equivalente_base=convertir_moneda(monto_original, moneda_original, base, fecha_pago),
+        **extra,
+    )
+
+
+def _validar_permiso(pago, usuario):
+    ok = MiembroCondominio.objects.filter(
+        usuario=usuario, condominio_id=pago.condominio_id, activo=True, rol__in=ROLES_VALIDADORES
+    ).exists()
+    if not ok:
+        raise ServicioError("El usuario no tiene rol para validar pagos en este condominio.")
+
+
+@transaction.atomic
+def aprobar_pago(pago_id, usuario_validador):
+    pago = Pago.objects.select_for_update().get(pk=pago_id)
+    if pago.estado != Pago.Estado.POR_VALIDAR:
+        raise ServicioError(f"El pago está en estado '{pago.estado}' y no puede aprobarse.")
+    _validar_permiso(pago, usuario_validador)
+
+    inmueble = Inmueble.objects.select_for_update().get(pk=pago.inmueble_id)
+    restante = q2(pago.monto_equivalente_base)
+    saldo_antes = inmueble.saldo_a_favor_base
+
+    avisos = (
+        AvisoCobro.objects.select_for_update()
+        .filter(inmueble=inmueble, estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
+        .order_by("periodo__anio", "periodo__mes", "fecha_vencimiento", "numero_recibo")
+    )
+    aplicados = []
+    for aviso in avisos:
+        if restante <= 0:
+            break
+        deuda = aviso.monto_total_base - aviso.monto_pagado_base
+        if deuda <= 0:
+            continue
+        monto = min(deuda, restante)
+        AplicacionPago.objects.create(pago=pago, aviso_cobro=aviso, monto_aplicado_base=monto)
+        aviso.monto_pagado_base += monto
+        aviso.estado = (
+            AvisoCobro.Estado.PAGADO if aviso.monto_pagado_base >= aviso.monto_total_base else AvisoCobro.Estado.PARCIAL
+        )
+        aviso.save(update_fields=["monto_pagado_base", "estado", "actualizado_en"])
+        restante -= monto
+        aplicados.append({"aviso": aviso.numero_recibo, "monto": monto})
+
+    if restante > 0:
+        inmueble.saldo_a_favor_base += restante
+        inmueble.save(update_fields=["saldo_a_favor_base", "actualizado_en"])
+
+    pago.estado = Pago.Estado.APROBADO
+    pago.validado_por = usuario_validador
+    pago.save(update_fields=["estado", "validado_por", "actualizado_en"])
+    registrar_auditoria(
+        usuario_validador, pago, "aprobar", {"estado": "por_validar", "saldo_a_favor_base": saldo_antes},
+        {"estado": "aprobado", "aplicaciones": aplicados, "excedente_a_saldo": restante,
+         "saldo_a_favor_base": inmueble.saldo_a_favor_base},
+    )
+    encolar_tarea(notificar_pago_aprobado_task, str(pago.id))
+    return pago
+
+
+@transaction.atomic
+def rechazar_pago(pago_id, usuario_validador, motivo):
+    if not motivo or not motivo.strip():
+        raise ServicioError("El motivo de rechazo es obligatorio.")
+    pago = Pago.objects.select_for_update().get(pk=pago_id)
+    if pago.estado != Pago.Estado.POR_VALIDAR:
+        raise ServicioError(f"El pago está en estado '{pago.estado}' y no puede rechazarse.")
+    _validar_permiso(pago, usuario_validador)
+    pago.estado = Pago.Estado.RECHAZADO
+    pago.validado_por = usuario_validador
+    pago.motivo_rechazo = motivo
+    pago.save(update_fields=["estado", "validado_por", "motivo_rechazo", "actualizado_en"])
+    registrar_auditoria(usuario_validador, pago, "rechazar", {"estado": "por_validar"},
+                        {"estado": "rechazado", "motivo": motivo})
+    encolar_tarea(notificar_pago_rechazado_task, str(pago.id))
+    return pago

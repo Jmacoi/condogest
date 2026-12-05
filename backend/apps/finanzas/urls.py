@@ -1,0 +1,505 @@
+from datetime import date
+from decimal import Decimal
+import uuid
+
+from django.core.files.storage import default_storage
+from django.db import IntegrityError
+from django.db.models import Q, Sum
+from django.urls import path
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import get_object_or_404
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.condominios.models import Inmueble
+from apps.core.money import ServicioError, q2
+from apps.pagos.models import Pago
+from apps.usuarios.models import Rol
+from apps.usuarios.permissions import IsCondominioMember
+
+from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
+from .services import anular_gasto, convertir_moneda, generar_avisos_periodo, obtener_tasa_ves
+
+ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
+WRITE_ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR]
+MAX_FILE_BYTES = 10 * 1024 * 1024
+
+
+class IsAdminOrJunta(IsCondominioMember):
+    roles = ADMIN_ROLES
+    message = "Se requiere rol de administración o junta."
+
+
+class IsAdminWrite(IsCondominioMember):
+    roles = WRITE_ADMIN_ROLES
+    message = "Solo administradores pueden ejecutar esta acción."
+
+
+def _tasas_snapshot(fecha=None):
+    fecha = fecha or timezone.localdate()
+    usd = TasaCambio.objects.filter(moneda="USD", fuente="BCV", fecha__lte=fecha).order_by("-fecha").first()
+    eur = TasaCambio.objects.filter(moneda="EUR", fuente="BCV", fecha__lte=fecha).order_by("-fecha").first()
+    eur_usd = None
+    if usd and eur and usd.tasa_ves > 0:
+        eur_usd = f"{(eur.tasa_ves / usd.tasa_ves).quantize(Decimal('0.000001'))}"
+    return {
+        "fecha_usd": str(usd.fecha) if usd else None,
+        "usd_ves": f"{usd.tasa_ves:.4f}" if usd else None,
+        "fecha_eur": str(eur.fecha) if eur else None,
+        "eur_ves": f"{eur.tasa_ves:.4f}" if eur else None,
+        "eur_usd": eur_usd,
+    }
+
+
+def _guardar_archivo(request, archivo, carpeta):
+    ext = ""
+    if "." in archivo.name:
+        ext = "." + archivo.name.rsplit(".", 1)[1].lower()[:10]
+    nombre = f"{carpeta}/{uuid.uuid4().hex}{ext}"
+    ruta = default_storage.save(nombre, archivo)
+    return request.build_absolute_uri(default_storage.url(ruta))
+
+
+# -------------------------------------------------------------- Tasas ------
+class TasasHoyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(_tasas_snapshot())
+
+
+# ------------------------------------------------------------ Periodos -----
+class PeriodoSerializer(serializers.ModelSerializer):
+    total_gastos_base = serializers.SerializerMethodField()
+    cantidad_gastos = serializers.SerializerMethodField()
+    cantidad_avisos = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Periodo
+        fields = [
+            "id",
+            "anio",
+            "mes",
+            "estado",
+            "fecha_emision",
+            "total_gastos_base",
+            "cantidad_gastos",
+            "cantidad_avisos",
+        ]
+
+    def get_total_gastos_base(self, obj):
+        total = obj.gastos.filter(anulado=False).aggregate(s=Sum("monto_base"))["s"] or Decimal("0.00")
+        return f"{q2(total):.2f}"
+
+    def get_cantidad_gastos(self, obj):
+        return obj.gastos.filter(anulado=False).count()
+
+    def get_cantidad_avisos(self, obj):
+        return obj.avisos.exclude(estado=AvisoCobro.Estado.ANULADO).count()
+
+
+class PeriodoCreateSerializer(serializers.Serializer):
+    anio = serializers.IntegerField(min_value=2020, max_value=2100)
+    mes = serializers.IntegerField(min_value=1, max_value=12)
+
+
+class PeriodoListCreateView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def get(self, request):
+        periodos = Periodo.objects.filter(condominio=request.condominio).order_by("-anio", "-mes")
+        return Response(PeriodoSerializer(periodos, many=True).data)
+
+    def post(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            raise PermissionDenied("Solo administradores pueden crear periodos.")
+        ser = PeriodoCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            periodo = Periodo.objects.create(
+                condominio=request.condominio,
+                anio=ser.validated_data["anio"],
+                mes=ser.validated_data["mes"],
+            )
+        except IntegrityError:
+            return Response(
+                {"detail": "Ya existe un periodo para ese año y mes en este condominio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(PeriodoSerializer(periodo).data, status=status.HTTP_201_CREATED)
+
+
+class EmitirPeriodoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request, pk):
+        periodo = get_object_or_404(Periodo.objects.filter(condominio=request.condominio), pk=pk)
+        try:
+            avisos = generar_avisos_periodo(periodo.id, request.user)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        periodo.refresh_from_db()
+        return Response(
+            {
+                "periodo": PeriodoSerializer(periodo).data,
+                "avisos_creados": len(avisos),
+                "total_emitido_base": f"{q2(sum((a.monto_total_base for a in avisos), Decimal('0'))):.2f}",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+# -------------------------------------------------------------- Gastos -----
+class GastoSerializer(serializers.ModelSerializer):
+    inmueble_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Gasto
+        fields = [
+            "id",
+            "periodo",
+            "categoria",
+            "descripcion",
+            "proveedor",
+            "monto_base",
+            "tipo_reparto",
+            "inmueble",
+            "inmueble_label",
+            "archivo_factura_url",
+            "anulado",
+            "creado_en",
+        ]
+
+    def get_inmueble_label(self, obj):
+        return str(obj.inmueble) if obj.inmueble_id else None
+
+
+class GastoCreateSerializer(serializers.Serializer):
+    periodo = serializers.UUIDField()
+    categoria = serializers.CharField(max_length=80)
+    descripcion = serializers.CharField(required=False, allow_blank=True, default="")
+    proveedor = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    monto_base = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+    tipo_reparto = serializers.ChoiceField(choices=Gasto.Reparto.choices)
+    inmueble = serializers.UUIDField(required=False, allow_null=True)
+    archivo_factura_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+
+
+class GastoListCreateView(APIView):
+    permission_classes = [IsAdminOrJunta]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get(self, request):
+        qs = Gasto.objects.filter(condominio=request.condominio).select_related("inmueble", "periodo").order_by("-creado_en")
+        periodo_id = request.query_params.get("periodo")
+        if periodo_id:
+            qs = qs.filter(periodo_id=periodo_id)
+        return Response(GastoSerializer(qs, many=True).data)
+
+    def post(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            raise PermissionDenied("Solo administradores pueden registrar gastos.")
+        data = request.data.copy()
+        if data.get("inmueble") == "":
+            data["inmueble"] = None
+        ser = GastoCreateSerializer(data=data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+
+        periodo = get_object_or_404(Periodo.objects.filter(condominio=request.condominio), pk=v["periodo"])
+        if periodo.estado != Periodo.Estado.BORRADOR:
+            return Response(
+                {"detail": "Solo se pueden agregar gastos a un periodo en borrador."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        inmueble = None
+        if v["tipo_reparto"] == Gasto.Reparto.INDIVIDUAL:
+            if not v.get("inmueble"):
+                return Response({"detail": "Un gasto individual requiere seleccionar un inmueble."}, status=400)
+            inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=v["inmueble"])
+
+        factura_url = v.get("archivo_factura_url") or None
+        archivo = request.FILES.get("archivo_factura")
+        if archivo is not None:
+            if archivo.size > MAX_FILE_BYTES:
+                return Response({"detail": "El archivo de factura supera 10 MB."}, status=400)
+            factura_url = _guardar_archivo(request, archivo, "facturas")
+
+        gasto = Gasto.objects.create(
+            condominio=request.condominio,
+            periodo=periodo,
+            categoria=v["categoria"].strip(),
+            descripcion=v["descripcion"].strip(),
+            proveedor=v["proveedor"].strip(),
+            monto_base=v["monto_base"],
+            tipo_reparto=v["tipo_reparto"],
+            inmueble=inmueble,
+            archivo_factura_url=factura_url,
+        )
+        return Response(GastoSerializer(gasto).data, status=status.HTTP_201_CREATED)
+
+
+class AnularGastoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request, pk):
+        gasto = get_object_or_404(Gasto.objects.filter(condominio=request.condominio), pk=pk)
+        motivo = (request.data.get("motivo") or "").strip()
+        try:
+            gasto = anular_gasto(gasto.id, request.user, motivo=motivo)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(GastoSerializer(gasto).data)
+
+
+# -------------------------------------------------------------- Avisos -----
+class DetalleAvisoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DetalleAvisoCobro
+        fields = ["id", "concepto", "monto_correspondiente_base"]
+
+
+class AvisoCobroSerializer(serializers.ModelSerializer):
+    inmueble_label = serializers.CharField(source="inmueble.__str__", read_only=True)
+    periodo_label = serializers.SerializerMethodField()
+    saldo_pendiente_base = serializers.SerializerMethodField()
+    detalles = DetalleAvisoSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = AvisoCobro
+        fields = [
+            "id",
+            "inmueble",
+            "inmueble_label",
+            "periodo",
+            "periodo_label",
+            "numero_recibo",
+            "monto_total_base",
+            "monto_pagado_base",
+            "saldo_pendiente_base",
+            "estado",
+            "fecha_vencimiento",
+            "detalles",
+        ]
+
+    def get_periodo_label(self, obj):
+        return f"{obj.periodo.mes:02d}/{obj.periodo.anio}"
+
+    def get_saldo_pendiente_base(self, obj):
+        if obj.estado == AvisoCobro.Estado.ANULADO:
+            return "0.00"
+        return f"{q2(obj.monto_total_base - obj.monto_pagado_base):.2f}"
+
+
+class AvisoListView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def get(self, request):
+        qs = (
+            AvisoCobro.objects.filter(condominio=request.condominio)
+            .select_related("inmueble", "periodo")
+            .prefetch_related("detalles")
+            .order_by("-periodo__anio", "-periodo__mes", "inmueble__torre_o_zona", "inmueble__identificador")
+        )
+        if request.rol not in ADMIN_ROLES:
+            qs = qs.filter(Q(inmueble__propietario=request.user) | Q(inmueble__inquilino=request.user))
+        periodo_id = request.query_params.get("periodo")
+        if periodo_id:
+            qs = qs.filter(periodo_id=periodo_id)
+        inmueble_id = request.query_params.get("inmueble")
+        if inmueble_id:
+            qs = qs.filter(inmueble_id=inmueble_id)
+        return Response(AvisoCobroSerializer(qs, many=True).data)
+
+
+# ----------------------------------------------------------- Dashboard -----
+class DashboardAdminView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        condo = request.condominio
+        hoy = timezone.localdate()
+
+        avisos_activos = AvisoCobro.objects.filter(condominio=condo).exclude(estado=AvisoCobro.Estado.ANULADO)
+        totales = avisos_activos.aggregate(
+            facturado=Sum("monto_total_base"),
+            pagado=Sum("monto_pagado_base"),
+        )
+        facturado_total = q2(totales["facturado"] or Decimal("0"))
+        pagado_total = q2(totales["pagado"] or Decimal("0"))
+        deuda_total = q2(facturado_total - pagado_total)
+        morosidad_pct = (
+            q2((deuda_total / facturado_total) * Decimal("100")) if facturado_total > 0 else Decimal("0.00")
+        )
+
+        recaudacion_mes = q2(
+            Pago.objects.filter(
+                condominio=condo,
+                estado=Pago.Estado.APROBADO,
+                fecha_pago__year=hoy.year,
+                fecha_pago__month=hoy.month,
+            ).aggregate(s=Sum("monto_equivalente_base"))["s"]
+            or Decimal("0")
+        )
+        pagos_por_validar = Pago.objects.filter(condominio=condo, estado=Pago.Estado.POR_VALIDAR).count()
+
+        inmuebles = list(Inmueble.objects.filter(condominio=condo))
+        con_deuda_ids = set(
+            avisos_activos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]).values_list(
+                "inmueble_id", flat=True
+            )
+        )
+        total_inmuebles = len(inmuebles)
+        inmuebles_morosos = len(con_deuda_ids)
+        inmuebles_solventes = total_inmuebles - inmuebles_morosos
+
+        # Serie mensual de últimos 6 periodos emitidos/cerrados para gráfico
+        periodos = list(
+            Periodo.objects.filter(condominio=condo)
+            .exclude(estado=Periodo.Estado.BORRADOR)
+            .order_by("-anio", "-mes")[:6]
+        )
+        periodos.reverse()
+        serie_mensual = []
+        for p in periodos:
+            agg = AvisoCobro.objects.filter(periodo=p).exclude(estado=AvisoCobro.Estado.ANULADO).aggregate(
+                facturado=Sum("monto_total_base"),
+                recaudado=Sum("monto_pagado_base"),
+            )
+            f = q2(agg["facturado"] or Decimal("0"))
+            r = q2(agg["recaudado"] or Decimal("0"))
+            serie_mensual.append(
+                {
+                    "periodo": f"{p.mes:02d}/{p.anio}",
+                    "facturado_base": f"{f:.2f}",
+                    "recaudado_base": f"{r:.2f}",
+                    "pendiente_base": f"{q2(f - r):.2f}",
+                }
+            )
+
+        return Response(
+            {
+                "moneda_base": condo.moneda_base,
+                "tasas": _tasas_snapshot(hoy),
+                "recaudacion_mes_base": f"{recaudacion_mes:.2f}",
+                "facturado_total_base": f"{facturado_total:.2f}",
+                "deuda_total_base": f"{deuda_total:.2f}",
+                "porcentaje_morosidad": f"{morosidad_pct:.2f}",
+                "pagos_por_validar": pagos_por_validar,
+                "total_inmuebles": total_inmuebles,
+                "inmuebles_solventes": inmuebles_solventes,
+                "inmuebles_morosos": inmuebles_morosos,
+                "serie_mensual": serie_mensual,
+            }
+        )
+
+
+# --------------------------------------------------- Portal Residente ------
+class ResidenteResumenView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def get(self, request):
+        condo = request.condominio
+        hoy = timezone.localdate()
+        inmuebles = list(
+            Inmueble.objects.filter(condominio=condo)
+            .filter(Q(propietario=request.user) | Q(inquilino=request.user))
+            .order_by("torre_o_zona", "identificador")
+        )
+        inmueble_ids = [i.id for i in inmuebles]
+
+        avisos = list(
+            AvisoCobro.objects.filter(condominio=condo, inmueble_id__in=inmueble_ids)
+            .exclude(estado=AvisoCobro.Estado.ANULADO)
+            .select_related("inmueble", "periodo")
+            .prefetch_related("detalles")
+            .order_by("-periodo__anio", "-periodo__mes")
+        )
+
+        deuda_por_inmueble = {i.id: Decimal("0.00") for i in inmuebles}
+        for a in avisos:
+            if a.estado in (AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL):
+                deuda_por_inmueble[a.inmueble_id] += a.monto_total_base - a.monto_pagado_base
+
+        deuda_total = q2(sum(deuda_por_inmueble.values(), Decimal("0.00")))
+        saldo_a_favor_total = q2(sum((i.saldo_a_favor_base for i in inmuebles), Decimal("0.00")))
+
+        base = condo.moneda_base
+        otra = "EUR" if base == "USD" else "USD"
+        equivalentes = None
+        try:
+            equivalentes = {
+                "ves": f"{convertir_moneda(deuda_total, base, 'VES', hoy):.2f}",
+                "otra": f"{convertir_moneda(deuda_total, base, otra, hoy):.2f}",
+                "otra_moneda": otra,
+                "tasa_base_ves": f"{obtener_tasa_ves(base, hoy):.4f}",
+                "tasa_otra_ves": f"{obtener_tasa_ves(otra, hoy):.4f}",
+            }
+        except ServicioError:
+            equivalentes = None
+
+        pagos = list(
+            Pago.objects.filter(condominio=condo, inmueble_id__in=inmueble_ids)
+            .select_related("inmueble")
+            .order_by("-fecha_pago", "-creado_en")
+        )
+
+        return Response(
+            {
+                "moneda_base": base,
+                "deuda_total_base": f"{deuda_total:.2f}",
+                "saldo_a_favor_total_base": f"{saldo_a_favor_total:.2f}",
+                "equivalentes": equivalentes,
+                "tasas": _tasas_snapshot(hoy),
+                "inmuebles": [
+                    {
+                        "id": str(i.id),
+                        "torre_o_zona": i.torre_o_zona,
+                        "identificador": i.identificador,
+                        "label": str(i),
+                        "alicuota": f"{i.alicuota}",
+                        "saldo_a_favor_base": f"{q2(i.saldo_a_favor_base):.2f}",
+                        "deuda_base": f"{q2(deuda_por_inmueble[i.id]):.2f}",
+                        "solvente": deuda_por_inmueble[i.id] <= 0,
+                    }
+                    for i in inmuebles
+                ],
+                "avisos": AvisoCobroSerializer(avisos, many=True).data,
+                "pagos": [
+                    {
+                        "id": str(p.id),
+                        "inmueble": str(p.inmueble_id),
+                        "inmueble_label": str(p.inmueble),
+                        "fecha_pago": str(p.fecha_pago),
+                        "metodo": p.metodo,
+                        "referencia": p.referencia,
+                        "moneda_original": p.moneda_original,
+                        "monto_original": f"{p.monto_original:.2f}",
+                        "tasa_aplicada": f"{p.tasa_aplicada}",
+                        "monto_equivalente_base": f"{p.monto_equivalente_base:.2f}",
+                        "comprobante_img_url": p.comprobante_img_url,
+                        "estado": p.estado,
+                        "motivo_rechazo": p.motivo_rechazo,
+                    }
+                    for p in pagos
+                ],
+            }
+        )
+
+
+urlpatterns = [
+    path("tasas/hoy/", TasasHoyView.as_view(), name="tasas-hoy"),
+    path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
+    path("periodos/<uuid:pk>/emitir/", EmitirPeriodoView.as_view(), name="periodos-emitir"),
+    path("gastos/", GastoListCreateView.as_view(), name="gastos-list"),
+    path("gastos/<uuid:pk>/anular/", AnularGastoView.as_view(), name="gastos-anular"),
+    path("avisos/", AvisoListView.as_view(), name="avisos-list"),
+    path("dashboard/", DashboardAdminView.as_view(), name="dashboard-admin"),
+    path("residente/resumen/", ResidenteResumenView.as_view(), name="residente-resumen"),
+]
+
