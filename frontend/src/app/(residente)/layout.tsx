@@ -20,7 +20,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
 
   if (loading || !user || !activeMembresia) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-400">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] text-sm text-slate-600 dark:text-slate-400">
         Cargando portal del residente...
       </div>
     );
@@ -35,7 +35,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-12">
+    <div className="min-h-screen bg-[var(--neu-bg)] pb-12">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-900/95 backdrop-blur-xs">
         <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-2 px-4">
           <div className="flex items-center gap-2.5 min-w-0">

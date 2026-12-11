@@ -24,9 +24,9 @@ export default function HomeRedirectPage() {
   }, [user, loading, activeMembresia, router]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600 dark:bg-slate-950 dark:text-slate-400">
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 shadow-sm">
-        <Building2 className="h-6 w-6" />
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--neu-bg)] text-[var(--neu-text-secondary)]">
+      <div className="neu-surface flex h-14 w-14 items-center justify-center rounded-2xl text-[var(--neu-accent)]">
+        <Building2 className="h-7 w-7" />
       </div>
       <p className="text-sm font-medium">Cargando CondoGest...</p>
     </div>

@@ -1,0 +1,208 @@
+/* ==========================================================================
+   Neumorphism UI (Soft UI) — Tokens & Utility Classes
+   Soporta Modo Claro (#e0e5ec) y Modo Oscuro (#292d32) con contraste >= 4.5:1
+   Las clases viven en @layer components para que las utilidades (p. ej. Tailwind)
+   puedan sobrescribirlas cuando haga falta.
+   ========================================================================== */
+
+:root {
+  /* Superficie unificada (Modo Claro) */
+  --neu-bg: #e0e5ec;
+  --neu-shadow-dark: #a3b1c6;
+  --neu-shadow-light: #ffffff;
+
+  /* Tipografía e iconos (contraste WCAG AA >= 4.5:1 sobre #e0e5ec) */
+  --neu-text-primary: #1e293b;
+  --neu-text-secondary: #475569;
+  --neu-accent: #065f46;
+  --neu-accent-hover: #064e3b;
+  --neu-danger: #be123c;
+  --neu-warning: #92400e;
+  --neu-info: #075985;
+
+  /* Radios mínimos (16px+) */
+  --neu-radius-md: 16px;
+  --neu-radius-lg: 22px;
+  --neu-radius-pill: 9999px;
+
+  /* Sombras precompuestas */
+  --neu-elevation-sm: 4px 4px 8px var(--neu-shadow-dark),
+    -4px -4px 8px var(--neu-shadow-light);
+  --neu-elevation-md: 8px 8px 16px var(--neu-shadow-dark),
+    -8px -8px 16px var(--neu-shadow-light);
+  --neu-elevation-lg: 12px 12px 24px var(--neu-shadow-dark),
+    -12px -12px 24px var(--neu-shadow-light);
+  --neu-inset-sm: inset 4px 4px 8px var(--neu-shadow-dark),
+    inset -4px -4px 8px var(--neu-shadow-light);
+  --neu-inset-md: inset 6px 6px 12px var(--neu-shadow-dark),
+    inset -6px -6px 12px var(--neu-shadow-light);
+}
+
+.dark,
+[data-theme="dark"] {
+  /* Superficie unificada (Modo Oscuro) */
+  --neu-bg: #292d32;
+  --neu-shadow-dark: #1b1e22;
+  --neu-shadow-light: #373c43;
+
+  /* Tipografía e iconos (contraste WCAG AA >= 4.5:1 sobre #292d32) */
+  --neu-text-primary: #f1f5f9;
+  --neu-text-secondary: #cbd5e1;
+  --neu-accent: #10b981;
+  --neu-accent-hover: #34d399;
+  --neu-danger: #fb7185;
+  --neu-warning: #fcd34d;
+  --neu-info: #7dd3fc;
+}
+
+@layer components {
+  /* Estado Elevado: tarjetas, paneles y contenedores */
+  .neu-surface {
+    background-color: var(--neu-bg);
+    color: var(--neu-text-primary);
+    border: none;
+    border-radius: var(--neu-radius-lg);
+    box-shadow: var(--neu-elevation-md);
+  }
+
+  /* Estado Hundido: tracks de progreso, contenedores inset y elementos activos */
+  .neu-pressed {
+    background-color: var(--neu-bg);
+    color: var(--neu-text-primary);
+    border: none;
+    border-radius: var(--neu-radius-md);
+    box-shadow: var(--neu-inset-md);
+  }
+
+  /* Estado Plano: superficies neutras sin relieve */
+  .neu-flat {
+    background-color: var(--neu-bg);
+    color: var(--neu-text-primary);
+    border: none;
+    border-radius: var(--neu-radius-md);
+    box-shadow: none;
+  }
+
+  /* Botón Neumórfico con transición suave a estado hundido en :active */
+  .neu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.25rem;
+    background-color: var(--neu-bg);
+    color: var(--neu-text-primary);
+    font-weight: 600;
+    border: none;
+    border-radius: var(--neu-radius-md);
+    box-shadow: var(--neu-elevation-sm);
+    cursor: pointer;
+    user-select: none;
+    transition: box-shadow 180ms ease, color 180ms ease, transform 180ms ease;
+  }
+
+  .neu-button:hover:not(:disabled) {
+    box-shadow: var(--neu-elevation-md);
+    color: var(--neu-accent);
+  }
+
+  .neu-button:active:not(:disabled) {
+    box-shadow: var(--neu-inset-sm);
+    transform: scale(0.99);
+  }
+
+  .neu-button:focus-visible {
+    outline: 2px solid var(--neu-accent);
+    outline-offset: 3px;
+  }
+
+  .neu-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  /* Variantes de botón (siempre sobre el mismo --neu-bg) */
+  .neu-button--primary {
+    color: var(--neu-accent);
+  }
+  .neu-button--primary:hover:not(:disabled) {
+    color: var(--neu-accent-hover);
+  }
+  .neu-button--danger {
+    color: var(--neu-danger);
+  }
+  .neu-button--danger:hover:not(:disabled) {
+    color: var(--neu-danger);
+  }
+  .neu-button--ghost {
+    box-shadow: none;
+  }
+  .neu-button--ghost:hover:not(:disabled) {
+    box-shadow: var(--neu-elevation-sm);
+  }
+  .neu-button--sunken {
+    box-shadow: var(--neu-inset-sm);
+  }
+
+  /* Input Neumórfico (estado hundido sin bordes sólidos) */
+  .neu-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.625rem 1rem;
+    background-color: var(--neu-bg);
+    color: var(--neu-text-primary);
+    border: none;
+    border-radius: var(--neu-radius-md);
+    box-shadow: var(--neu-inset-sm);
+    transition: box-shadow 180ms ease;
+  }
+
+  .neu-input::placeholder {
+    color: var(--neu-text-secondary);
+    opacity: 0.85;
+  }
+
+  .neu-input:focus {
+    outline: 2px solid var(--neu-accent);
+    outline-offset: 2px;
+    box-shadow: var(--neu-inset-md);
+  }
+
+  .neu-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Insignia de estado (hundida, con texto de alto contraste) */
+  .neu-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    background-color: var(--neu-bg);
+    color: var(--neu-text-secondary);
+    border: none;
+    border-radius: var(--neu-radius-pill);
+    box-shadow: var(--neu-inset-sm);
+  }
+  .neu-badge--success { color: var(--neu-accent); }
+  .neu-badge--warning { color: var(--neu-warning); }
+  .neu-badge--danger { color: var(--neu-danger); }
+  .neu-badge--info { color: var(--neu-info); }
+
+  /* Texto con jerarquía accesible */
+  .neu-text { color: var(--neu-text-primary); }
+  .neu-text-muted { color: var(--neu-text-secondary); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neu-button,
+  .neu-input {
+    transition: none;
+  }
+}

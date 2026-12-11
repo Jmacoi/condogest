@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Building2, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { api, extractErrorMessage } from "@/lib/api";
 import { isAdminRole } from "@/lib/format";
@@ -49,41 +49,46 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-center bg-slate-50 dark:bg-slate-950 px-4 py-12 sm:px-6 lg:px-8">
+    <div className="relative flex min-h-screen flex-col justify-center bg-[var(--neu-bg)] px-4 py-12 sm:px-6 lg:px-8">
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>
+
       <div className="mx-auto w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 shadow-sm">
-            <Building2 className="h-6 w-6" />
+          <div className="neu-surface flex h-16 w-16 items-center justify-center rounded-3xl text-[var(--neu-accent)]">
+            <Building2 className="h-8 w-8" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">CondoGest</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <h1 className="mt-5 text-3xl font-bold tracking-tight text-[var(--neu-text-primary)]">CondoGest</h1>
+          <p className="mt-1.5 text-sm text-[var(--neu-text-secondary)]">
             Gestión financiera, multimoneda BCV y cobranza de condominios
           </p>
         </div>
 
-        <Card className="border-slate-200/90 dark:border-slate-800 shadow-sm">
+        <Card className="p-1 sm:p-2">
           <CardHeader>
             <CardTitle className="text-lg">Iniciar sesión</CardTitle>
             <CardDescription>Ingresa con tu cuenta de administrador o residente</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
               {error && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+                  className="neu-pressed flex items-start gap-2.5 px-4 py-3 text-sm font-medium text-[var(--neu-danger)]"
                 >
-                  {error}
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
                 </div>
               )}
 
               <div>
                 <Label htmlFor="email">Correo electrónico</Label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Mail
+                    className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--neu-text-secondary)]"
+                    aria-hidden="true"
+                  />
                   <Input
                     id="email"
                     type="email"
@@ -92,7 +97,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="nombre@condo.ve"
-                    className="pl-9"
+                    className="pl-11"
                   />
                 </div>
               </div>
@@ -100,7 +105,10 @@ export default function LoginPage() {
               <div>
                 <Label htmlFor="password">Contraseña</Label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Lock
+                    className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--neu-text-secondary)]"
+                    aria-hidden="true"
+                  />
                   <Input
                     id="password"
                     type="password"
@@ -109,23 +117,23 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="pl-9"
+                    className="pl-11"
                   />
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
                 {submitting
                   ? wakingUp
                     ? "Despertando servidor, un momento..."
                     : "Verificando..."
                   : "Ingresar a la plataforma"}
-                {!submitting && <ArrowRight className="h-4 w-4" />}
+                {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
               </Button>
             </form>
 
-            <div className="mt-6 flex items-center justify-center gap-2 border-t border-slate-100 dark:border-slate-800 pt-4 text-xs text-slate-500 dark:text-slate-400">
-              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <div className="mt-6 flex items-center justify-center gap-2 text-xs text-[var(--neu-text-secondary)]">
+              <ShieldCheck className="h-4 w-4 text-[var(--neu-accent)]" aria-hidden="true" />
               <span>Acceso seguro multi-tenant con precisión contable</span>
             </div>
           </CardContent>
@@ -134,4 +142,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

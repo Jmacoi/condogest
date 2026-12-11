@@ -40,26 +40,27 @@ export function Dialog({
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900`}
+        className={`neu-surface w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto`}
+        style={{ boxShadow: "var(--neu-elevation-lg)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 p-5">
+        <div className="flex items-start justify-between gap-4 p-5 pb-3 sm:p-6 sm:pb-3">
           <div>
-            <h2 id="dialog-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h2 id="dialog-title" className="text-lg font-semibold text-[var(--neu-text-primary)]">
               {title}
             </h2>
-            {description && <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{description}</p>}
+            {description && <p className="mt-0.5 text-sm text-[var(--neu-text-secondary)]">{description}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition-colors cursor-pointer"
+            className="neu-button min-h-0 h-10 w-10 shrink-0 rounded-full p-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-5 pt-2 sm:p-6 sm:pt-2">{children}</div>
       </div>
     </div>
   );
