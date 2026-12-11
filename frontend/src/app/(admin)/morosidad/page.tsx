@@ -115,10 +115,10 @@ export default function CobranzaMorososPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--neu-text-primary)]">
             Cobranza y Notificación a Morosos
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-[var(--neu-text-secondary)]">
             Envía recordatorios por correo electrónico con el Aviso de Cobro (factura) en PDF adjunto
           </p>
         </div>
@@ -135,10 +135,10 @@ export default function CobranzaMorososPage() {
       {feedback && (
         <div
           role="status"
-          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
+          className={`neu-pressed flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+              ? "text-[var(--neu-accent)]"
+              : "text-[var(--neu-danger)]"
           }`}
         >
           {feedback.type === "success" ? (
@@ -161,29 +161,29 @@ export default function CobranzaMorososPage() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">Cargando morosos...</p>
+              <p className="py-10 text-center text-sm text-[var(--neu-text-secondary)]">Cargando morosos...</p>
             ) : morosos.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10 text-center">
-                <MailCheck className="mx-auto h-7 w-7 text-emerald-600 dark:text-emerald-400 mb-2" />
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <div className="neu-pressed rounded-2xl py-10 text-center">
+                <MailCheck className="mx-auto mb-2 h-7 w-7 text-[var(--neu-accent)]" />
+                <p className="text-sm font-semibold text-[var(--neu-text-primary)]">
                   ¡No hay inmuebles morosos en este condominio!
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-[var(--neu-shadow-dark)]/25">
                 {morosos.map((inm) => (
                   <div key={inm.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="font-semibold text-[var(--neu-text-primary)]">
                         {inm.grupo_nombre || inm.torre_o_zona ? `${inm.grupo_nombre || inm.torre_o_zona} • ` : ""}
                         {inm.identificador}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-[var(--neu-text-secondary)] truncate">
                         {inm.propietario_nombre || inm.propietario_email} ({inm.propietario_email})
                       </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-sm font-bold tabular-nums text-rose-700 dark:text-rose-400">
+                      <span className="text-sm font-bold tabular-nums text-[var(--neu-danger)]">
                         {formatMoney(inm.deuda_base, base)}
                       </span>
                       <Button
@@ -207,7 +207,7 @@ export default function CobranzaMorososPage() {
         <Card className="lg:col-span-5">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Settings2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              <Settings2 className="h-4 w-4 text-[var(--neu-accent)]" />
               Política Automática Diaria
             </CardTitle>
             <CardDescription>Celery ejecuta esta regla todos los días a las 09:00 AM</CardDescription>
@@ -215,22 +215,22 @@ export default function CobranzaMorososPage() {
           <CardContent>
             {politica ? (
               <form onSubmit={handleSavePolitica} className="space-y-4">
-                <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+                <label className="neu-pressed flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-medium text-[var(--neu-text-primary)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={politica.activo}
                     onChange={(e) => setPolitica({ ...politica, activo: e.target.checked })}
-                    className="h-4 w-4 rounded border-slate-300"
+                    className="h-4 w-4 rounded accent-[var(--neu-accent)] cursor-pointer"
                   />
                   <span>Activar recordatorios automáticos diarios</span>
                 </label>
 
-                <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+                <label className="neu-pressed flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-medium text-[var(--neu-text-primary)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={politica.adjuntar_pdf_aviso}
                     onChange={(e) => setPolitica({ ...politica, adjuntar_pdf_aviso: e.target.checked })}
-                    className="h-4 w-4 rounded border-slate-300"
+                    className="h-4 w-4 rounded accent-[var(--neu-accent)] cursor-pointer"
                   />
                   <span>Adjuntar factura (Aviso de Cobro PDF) al correo</span>
                 </label>
@@ -274,12 +274,12 @@ export default function CobranzaMorososPage() {
                   />
                 </div>
 
-                <Button type="submit" className="w-full" disabled={savingPolitica}>
+                <Button type="submit" variant="primary" className="w-full" disabled={savingPolitica}>
                   {savingPolitica ? "Guardando..." : "Guardar Política"}
                 </Button>
               </form>
             ) : (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Cargando configuración...</p>
+              <p className="text-sm text-[var(--neu-text-secondary)]">Cargando configuración...</p>
             )}
           </CardContent>
         </Card>
@@ -289,21 +289,21 @@ export default function CobranzaMorososPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+            <Clock className="h-4 w-4 text-[var(--neu-text-secondary)]" />
             Historial de Notificaciones ({historial.length})
           </CardTitle>
           <CardDescription>Registro auditable de correos enviados con control anti-spam</CardDescription>
         </CardHeader>
         <CardContent>
           {historial.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="neu-pressed rounded-2xl py-8 text-center text-sm text-[var(--neu-text-secondary)]">
               Aún no se han enviado notificaciones en este condominio.
-            </p>
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
                     <th className="py-2.5 pr-4">Fecha</th>
                     <th className="py-2.5 pr-4">Inmueble</th>
                     <th className="py-2.5 pr-4">Destinatario</th>
@@ -312,27 +312,29 @@ export default function CobranzaMorososPage() {
                     <th className="py-2.5 text-right">Estado</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {historial.map((h) => (
                     <tr key={h.id}>
-                      <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      <td className="py-3 pr-4 text-xs text-[var(--neu-text-secondary)] whitespace-nowrap">
                         {new Date(h.creado_en).toLocaleString("es-VE")}
                       </td>
-                      <td className="py-2.5 pr-4 font-medium">{h.inmueble_label || "—"}</td>
-                      <td className="py-2.5 pr-4 text-xs">{h.destinatario_email}</td>
-                      <td className="py-2.5 pr-4">
+                      <td className="py-3 pr-4 font-semibold text-[var(--neu-text-primary)]">
+                        {h.inmueble_label || "—"}
+                      </td>
+                      <td className="py-3 pr-4 text-xs text-[var(--neu-text-secondary)]">{h.destinatario_email}</td>
+                      <td className="py-3 pr-4">
                         <Badge variant="default">{TIPO_NOTIF_LABELS[h.tipo] ?? h.tipo}</Badge>
                       </td>
-                      <td className="py-2.5 pr-4">
+                      <td className="py-3 pr-4">
                         {h.adjunto_pdf ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--neu-accent)]">
                             <FileText className="h-3.5 w-3.5" /> Adjunto
                           </span>
                         ) : (
-                          <span className="text-xs text-slate-400">—</span>
+                          <span className="text-xs text-[var(--neu-text-secondary)]">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 text-right">
+                      <td className="py-3 text-right">
                         <Badge variant={h.estado === "enviado" ? "success" : "danger"}>{h.estado}</Badge>
                       </td>
                     </tr>

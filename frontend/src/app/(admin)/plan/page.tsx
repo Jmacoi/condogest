@@ -126,9 +126,9 @@ export default function PlanYSeguridadPage() {
 
   if (loading || !data) {
     return (
-      <div className="space-y-4">
-        <div className="h-8 w-64 animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />
-        <div className="h-44 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+      <div className="space-y-5">
+        <div className="h-9 w-64 animate-pulse rounded-2xl neu-pressed" />
+        <div className="h-44 animate-pulse rounded-[22px] neu-surface" />
       </div>
     );
   }
@@ -141,14 +141,14 @@ export default function PlanYSeguridadPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--neu-text-primary)]">
             Plan SaaS y Seguridad
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-[var(--neu-text-secondary)]">
             Gestiona el cupo de casas/apartamentos/locales y las cuentas receptoras cifradas
           </p>
         </div>
-        <Badge variant="success" className="w-fit py-1 px-3">
+        <Badge variant="success" className="w-fit py-1.5 px-3.5">
           <Lock className="h-3.5 w-3.5" /> Cifrado AES-256 + Argon2 activo
         </Badge>
       </div>
@@ -156,10 +156,10 @@ export default function PlanYSeguridadPage() {
       {feedback && (
         <div
           role="status"
-          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
+          className={`neu-pressed flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+              ? "text-[var(--neu-accent)]"
+              : "text-[var(--neu-danger)]"
           }`}
         >
           {feedback.type === "success" ? (
@@ -176,31 +176,32 @@ export default function PlanYSeguridadPage() {
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              <ShieldCheck className="h-5 w-5 text-[var(--neu-accent)]" />
               Plan Actual: {suscripcion.plan.nombre}
             </CardTitle>
             <CardDescription>{suscripcion.plan.descripcion}</CardDescription>
           </div>
           <div className="text-left sm:text-right">
-            <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              ${suscripcion.plan.precio_mensual_base} <span className="text-xs font-normal text-slate-500">/ mes</span>
+            <p className="text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+              ${suscripcion.plan.precio_mensual_base}{" "}
+              <span className="text-xs font-normal text-[var(--neu-text-secondary)]">/ mes</span>
             </p>
             <Badge variant={suscripcion.estado === "activa" ? "success" : "warning"}>
               Estado: {suscripcion.estado}
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-2.5">
           <div className="flex justify-between text-sm">
-            <span className="font-medium text-slate-700 dark:text-slate-300">Unidades registradas</span>
-            <span className="font-bold tabular-nums">
+            <span className="font-medium text-[var(--neu-text-secondary)]">Unidades registradas</span>
+            <span className="font-bold tabular-nums text-[var(--neu-text-primary)]">
               {suscripcion.inmuebles_usados} / {esIlimitado ? "Ilimitadas" : suscripcion.limite_inmuebles}
             </span>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="neu-pressed h-3 w-full overflow-hidden rounded-full p-0.5">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
-                !esIlimitado && pctBarra >= 90 ? "bg-rose-500" : "bg-emerald-600"
+                !esIlimitado && pctBarra >= 90 ? "bg-[var(--neu-danger)]" : "bg-[var(--neu-accent)]"
               }`}
               style={{ width: `${pctBarra}%` }}
             />
@@ -209,33 +210,28 @@ export default function PlanYSeguridadPage() {
       </Card>
 
       {/* Catálogo de Planes */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {planes.map((plan) => {
           const isCurrent = plan.codigo === suscripcion.plan.codigo;
           return (
-            <Card
-              key={plan.id}
-              className={
-                isCurrent
-                  ? "border-emerald-600 ring-1 ring-emerald-600 dark:border-emerald-500 dark:ring-emerald-500"
-                  : ""
-              }
-            >
+            <Card key={plan.id} className={isCurrent ? "neu-pressed" : ""}>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-base">{plan.nombre}</CardTitle>
+                  <CardTitle className={isCurrent ? "text-base text-[var(--neu-accent)]" : "text-base"}>
+                    {plan.nombre}
+                  </CardTitle>
                   {isCurrent && <Badge variant="success">Actual</Badge>}
                 </div>
-                <p className="pt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                <p className="pt-2 text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
                   ${plan.precio_mensual_base}
-                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400"> USD/mes</span>
+                  <span className="text-xs font-normal text-[var(--neu-text-secondary)]"> USD/mes</span>
                 </p>
                 <CardDescription className="text-xs">{plan.descripcion}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                <ul className="space-y-2 text-xs text-[var(--neu-text-secondary)]">
                   <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-3.5 w-3.5 text-[var(--neu-accent)] shrink-0" />
                     <span>
                       {plan.max_inmuebles === 0
                         ? "Inmuebles y negocios ilimitados"
@@ -243,7 +239,7 @@ export default function PlanYSeguridadPage() {
                     </span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-3.5 w-3.5 text-[var(--neu-accent)] shrink-0" />
                     <span>
                       {plan.permite_notificacion_morosos
                         ? "Cobranza automática con PDF adjunto"
@@ -251,7 +247,7 @@ export default function PlanYSeguridadPage() {
                     </span>
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="h-3.5 w-3.5 text-[var(--neu-accent)] shrink-0" />
                     <span>
                       {plan.permite_estadisticas_avanzadas
                         ? "Estadísticas modulares avanzadas"
@@ -261,7 +257,7 @@ export default function PlanYSeguridadPage() {
                 </ul>
 
                 <Button
-                  variant={isCurrent ? "outline" : "primary"}
+                  variant={isCurrent ? "secondary" : "primary"}
                   size="sm"
                   className="w-full"
                   disabled={isCurrent || changingPlan !== null}
@@ -284,25 +280,25 @@ export default function PlanYSeguridadPage() {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Landmark className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              <Landmark className="h-4 w-4 text-[var(--neu-accent)]" />
               Cuentas Receptoras de Pago (Cifradas en Reposo)
             </CardTitle>
             <CardDescription>
               Los números de cuenta, teléfonos Pago Móvil y RIF/cédula se almacenan encriptados con AES-256
             </CardDescription>
           </div>
-          <Button size="sm" onClick={() => setCuentaOpen(true)}>
+          <Button size="sm" variant="primary" onClick={() => setCuentaOpen(true)}>
             <Plus className="h-4 w-4" />
             Nueva Cuenta
           </Button>
         </CardHeader>
         <CardContent>
           {cuentas.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="neu-pressed rounded-2xl py-8 text-center text-sm text-[var(--neu-text-secondary)]">
               Aún no has registrado cuentas bancarias receptoras para este condominio.
-            </p>
+            </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--neu-shadow-dark)]/25">
               {cuentas.map((c) => (
                 <div
                   key={c.id}
@@ -311,15 +307,15 @@ export default function PlanYSeguridadPage() {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{c.banco_o_plataforma}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-[var(--neu-text-primary)]">{c.banco_o_plataforma}</p>
                       <Badge variant="default">{TIPO_CUENTA_LABELS[c.tipo]}</Badge>
                       {!c.activa && <Badge variant="danger">Inactiva</Badge>}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                      Titular: <strong>{c.titular}</strong>
+                    <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">
+                      Titular: <strong className="text-[var(--neu-text-primary)]">{c.titular}</strong>
                       {c.titular_documento ? ` (${c.titular_documento})` : ""} • Dato:{" "}
-                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-mono font-semibold text-[var(--neu-text-primary)]">
                         {c.numero_o_dato}
                       </span>
                     </p>
@@ -327,8 +323,7 @@ export default function PlanYSeguridadPage() {
                   {c.activa && (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="text-rose-600 dark:text-rose-400"
+                      variant="destructive"
                       onClick={() => handleDesactivarCuenta(c.id)}
                     >
                       <Ban className="h-3.5 w-3.5" />
