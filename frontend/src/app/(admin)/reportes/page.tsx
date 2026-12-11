@@ -195,7 +195,7 @@ export default function ReportesPage() {
             {avisos.length === 0 ? (
               <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">No hay avisos emitidos.</p>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto pl-1 pr-4 py-1">
                 {avisos.slice(0, 15).map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
@@ -209,6 +209,7 @@ export default function ReportesPage() {
                     <Button
                       size="sm"
                       variant="outline"
+                      className="shrink-0"
                       disabled={downloading === `aviso-${a.id}`}
                       onClick={() =>
                         runDownload(`aviso-${a.id}`, `/reportes/avisos/${a.id}/pdf/`, `aviso-${a.numero_recibo}.pdf`)
@@ -233,13 +234,13 @@ export default function ReportesPage() {
             <CardDescription>Solo los inmuebles con deuda 0,00 pueden emitir solvencia</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-48 overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-48 overflow-y-auto pl-1 pr-4 py-1">
               {inmuebles.map((inm) => {
                 const solvente = Number(inm.deuda_base) <= 0;
                 return (
                   <div key={inm.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                         {inm.torre_o_zona ? `${inm.torre_o_zona} ` : ""}
                         {inm.identificador}
                       </p>
@@ -251,6 +252,7 @@ export default function ReportesPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        className="shrink-0"
                         disabled={downloading === `solv-${inm.id}`}
                         onClick={() =>
                           runDownload(
@@ -264,7 +266,7 @@ export default function ReportesPage() {
                         Solvencia
                       </Button>
                     ) : (
-                      <Badge variant="danger">Con deuda</Badge>
+                      <Badge variant="danger" className="shrink-0">Con deuda</Badge>
                     )}
                   </div>
                 );
@@ -276,10 +278,10 @@ export default function ReportesPage() {
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Recibos de Pago Aprobados
                 </p>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-40 overflow-y-auto">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-40 overflow-y-auto pl-1 pr-4 py-1">
                   {pagos.slice(0, 8).map((p) => (
                     <div key={p.id} className="flex items-center justify-between gap-3 py-2">
-                      <div className="text-xs">
+                      <div className="min-w-0 text-xs">
                         <span className="font-semibold text-slate-900 dark:text-slate-100">{p.inmueble_label}</span>
                         <span className="text-slate-500 dark:text-slate-400">
                           {" "}
@@ -289,6 +291,7 @@ export default function ReportesPage() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        className="shrink-0"
                         disabled={downloading === `rec-${p.id}`}
                         onClick={() =>
                           runDownload(`rec-${p.id}`, `/reportes/pagos/${p.id}/recibo/`, `recibo-${p.id}.pdf`)
