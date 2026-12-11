@@ -393,7 +393,7 @@ export default function GastosPeriodosPage() {
                             <Badge variant="danger">Anulado</Badge>
                           ) : selectedPeriodo.estado === "borrador" ? (
                             <Button
-                              variant="danger"
+                              variant="destructive"
                               size="sm"
                               onClick={() => handleAnularGasto(g.id)}
                             >
