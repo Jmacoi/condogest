@@ -181,9 +181,9 @@ export default function PortalResidentePage() {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="h-44 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
-        <div className="h-32 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
+      <div className="space-y-5">
+        <div className="h-48 animate-pulse rounded-[22px] neu-surface" />
+        <div className="h-36 animate-pulse rounded-[22px] neu-surface" />
       </div>
     );
   }
@@ -191,7 +191,7 @@ export default function PortalResidentePage() {
   if (!data) {
     return (
       <Card>
-        <CardContent className="p-6 text-center text-sm text-slate-600 dark:text-slate-400">
+        <CardContent className="p-6 text-center text-sm text-[var(--neu-text-secondary)]">
           No tienes inmuebles asociados en este condominio.
         </CardContent>
       </Card>
@@ -202,14 +202,14 @@ export default function PortalResidentePage() {
   const saldoFavor = Number(data.saldo_a_favor_total_base);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {feedback && (
         <div
           role="status"
-          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
+          className={`neu-pressed flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+              ? "text-[var(--neu-accent)]"
+              : "text-[var(--neu-danger)]"
           }`}
         >
           {feedback.type === "success" ? (
@@ -222,13 +222,17 @@ export default function PortalResidentePage() {
       )}
 
       {/* Hero Resumen de Cuenta */}
-      <div className="rounded-2xl bg-slate-900 dark:bg-slate-900 dark:border dark:border-slate-800 p-5 sm:p-6 text-white shadow-md">
+      <div className="neu-surface p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-300">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
               Saldo Pendiente Total ({base})
             </p>
-            <p className="mt-1 text-3xl sm:text-4xl font-bold tabular-nums tracking-tight">
+            <p
+              className={`mt-1 text-3xl sm:text-4xl font-bold tabular-nums tracking-tight ${
+                deudaTotal <= 0 ? "text-[var(--neu-accent)]" : "text-[var(--neu-text-primary)]"
+              }`}
+            >
               {formatMoney(data.deuda_total_base, base)}
             </p>
           </div>
@@ -242,24 +246,26 @@ export default function PortalResidentePage() {
 
         {/* Equivalentes BCV del día */}
         {data.equivalentes && (
-          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-white/10 p-3.5">
+          <div className="mt-4 grid grid-cols-2 gap-3.5 rounded-2xl neu-pressed p-4">
             <div>
-              <p className="text-[11px] text-slate-300">Equivalente en Bolívares (BCV)</p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-white">
+              <p className="text-[11px] font-medium text-[var(--neu-text-secondary)]">
+                Equivalente en Bolívares (BCV)
+              </p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--neu-text-primary)]">
                 {formatMoney(data.equivalentes.ves, "VES")}
               </p>
-              <p className="text-[11px] text-slate-400 tabular-nums">
+              <p className="text-[11px] text-[var(--neu-text-secondary)] tabular-nums">
                 Tasa {base}: Bs. {formatRate(data.equivalentes.tasa_base_ves)}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-slate-300">
+              <p className="text-[11px] font-medium text-[var(--neu-text-secondary)]">
                 Equivalente en {data.equivalentes.otra_moneda} (BCV)
               </p>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-white">
+              <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--neu-text-primary)]">
                 {formatMoney(data.equivalentes.otra, data.equivalentes.otra_moneda)}
               </p>
-              <p className="text-[11px] text-slate-400 tabular-nums">
+              <p className="text-[11px] text-[var(--neu-text-secondary)] tabular-nums">
                 Tasa {data.equivalentes.otra_moneda}: Bs. {formatRate(data.equivalentes.tasa_otra_ves)}
               </p>
             </div>
@@ -267,7 +273,7 @@ export default function PortalResidentePage() {
         )}
 
         {saldoFavor > 0 && (
-          <p className="mt-3 text-xs text-emerald-300">
+          <p className="mt-3.5 neu-pressed rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-accent)]">
             Tienes un saldo a favor de{" "}
             <strong className="tabular-nums">{formatMoney(saldoFavor, base)}</strong> que se aplicará automáticamente.
           </p>
@@ -275,7 +281,7 @@ export default function PortalResidentePage() {
 
         {data.inmuebles.length > 0 && (
           <Button
-            variant="primary"
+            variant={cooldownLeft > 0 ? "secondary" : "primary"}
             size="lg"
             className="mt-5 w-full font-semibold"
             disabled={cooldownLeft > 0}
@@ -301,22 +307,24 @@ export default function PortalResidentePage() {
 
       {/* Mis Inmuebles y Carta de Solvencia */}
       {data.inmuebles.length > 0 && (
-        <div className="space-y-2.5">
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 px-0.5">Mis Inmuebles</h2>
-          <div className="grid gap-3">
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--neu-text-secondary)] px-1">Mis Inmuebles</h2>
+          <div className="grid gap-3.5">
             {data.inmuebles.map((inm) => (
               <Card key={inm.id}>
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{inm.label}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-[var(--neu-text-primary)]">{inm.label}</p>
                       <Badge variant={inm.solvente ? "success" : "danger"}>
                         {inm.solvente ? "Solvente" : "Con deuda"}
                       </Badge>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">
                       Alícuota: {Number(inm.alicuota).toFixed(4)}% • Deuda:{" "}
-                      <strong className="text-slate-800 dark:text-slate-200">{formatMoney(inm.deuda_base, base)}</strong>
+                      <strong className="font-semibold text-[var(--neu-text-primary)]">
+                        {formatMoney(inm.deuda_base, base)}
+                      </strong>
                     </p>
                   </div>
                   {inm.solvente ? (
@@ -332,11 +340,13 @@ export default function PortalResidentePage() {
                         )
                       }
                     >
-                      <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      <Award className="h-4 w-4 text-[var(--neu-accent)]" />
                       Carta de Solvencia
                     </Button>
                   ) : (
-                    <span className="text-xs text-slate-400 dark:text-slate-500">Solvencia disponible al estar en 0,00</span>
+                    <span className="text-xs text-[var(--neu-text-secondary)]">
+                      Solvencia disponible al estar en 0,00
+                    </span>
                   )}
                 </CardContent>
               </Card>
@@ -348,19 +358,19 @@ export default function PortalResidentePage() {
       {/* Historial Tabs */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle>Historial</CardTitle>
               <CardDescription>Avisos de cobro y pagos reportados</CardDescription>
             </div>
-            <div className="flex rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 p-1">
+            <div className="neu-pressed inline-flex rounded-2xl p-1">
               <button
                 type="button"
                 onClick={() => setTab("avisos")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   tab === "avisos"
-                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100"
-                    : "text-slate-600 dark:text-slate-400"
+                    ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
+                    : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
                 }`}
               >
                 Avisos ({data.avisos.length})
@@ -368,10 +378,10 @@ export default function PortalResidentePage() {
               <button
                 type="button"
                 onClick={() => setTab("pagos")}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   tab === "pagos"
-                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100"
-                    : "text-slate-600 dark:text-slate-400"
+                    ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
+                    : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
                 }`}
               >
                 Pagos ({data.pagos.length})
@@ -383,21 +393,25 @@ export default function PortalResidentePage() {
         <CardContent>
           {tab === "avisos" ? (
             data.avisos.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">No tienes avisos de cobro emitidos.</p>
+              <div className="neu-pressed rounded-2xl py-8 text-center text-sm text-[var(--neu-text-secondary)]">
+                No tienes avisos de cobro emitidos.
+              </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-[var(--neu-shadow-dark)]/25">
                 {data.avisos.map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-3 py-3.5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <FileText className="h-4 w-4 shrink-0 text-[var(--neu-text-secondary)]" />
+                        <p className="text-sm font-semibold text-[var(--neu-text-primary)] truncate">
                           Periodo {a.periodo_label} • #{a.numero_recibo}
                         </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 text-xs text-[var(--neu-text-secondary)]">
                         Total: {formatMoney(a.monto_total_base, base)} • Pendiente:{" "}
-                        <strong className="text-slate-800 dark:text-slate-200">{formatMoney(a.saldo_pendiente_base, base)}</strong>
+                        <strong className="font-semibold text-[var(--neu-text-primary)]">
+                          {formatMoney(a.saldo_pendiente_base, base)}
+                        </strong>
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -430,23 +444,25 @@ export default function PortalResidentePage() {
               </div>
             )
           ) : data.pagos.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">Aún no has reportado pagos.</p>
+            <div className="neu-pressed rounded-2xl py-8 text-center text-sm text-[var(--neu-text-secondary)]">
+              Aún no has reportado pagos.
+            </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--neu-shadow-dark)]/25">
               {data.pagos.map((p) => (
-                <div key={p.id} className="py-3.5 space-y-2">
+                <div key={p.id} className="py-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <Receipt className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Receipt className="h-4 w-4 shrink-0 text-[var(--neu-text-secondary)]" />
+                        <p className="text-sm font-semibold text-[var(--neu-text-primary)] tabular-nums">
                           {formatMoney(p.monto_equivalente_base, base)}
                         </p>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-xs text-[var(--neu-text-secondary)] tabular-nums">
                           ({formatMoney(p.monto_original, p.moneda_original)})
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 text-xs text-[var(--neu-text-secondary)]">
                         {METODO_LABELS[p.metodo]} • Ref: <span className="font-mono">{p.referencia || "S/R"}</span> •{" "}
                         {p.fecha_pago}
                       </p>
@@ -487,7 +503,7 @@ export default function PortalResidentePage() {
                     </div>
                   </div>
                   {p.motivo_rechazo && (
-                    <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800/70">
+                    <p className="neu-pressed rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
                       Motivo de rechazo: {p.motivo_rechazo}
                     </p>
                   )}
@@ -562,16 +578,16 @@ export default function PortalResidentePage() {
 
           {/* Cálculo automático en tiempo real */}
           {estimado && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800/70 dark:bg-emerald-950/50 p-3.5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
+            <div className="neu-pressed rounded-2xl p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-semibold text-[var(--neu-text-secondary)]">
                   Equivalente estimado ({base}):
                 </span>
-                <span className="text-lg font-bold tabular-nums text-emerald-900 dark:text-emerald-100">
+                <span className="text-lg font-bold tabular-nums text-[var(--neu-accent)]">
                   {formatMoney(estimado.equivalente, base)}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
+              <p className="mt-1 text-[11px] font-mono text-[var(--neu-text-secondary)]">
                 Factor BCV estimado: {estimado.tasa}
               </p>
             </div>

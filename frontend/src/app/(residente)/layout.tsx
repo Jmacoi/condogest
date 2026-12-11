@@ -20,8 +20,10 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
 
   if (loading || !user || !activeMembresia) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] text-sm text-slate-600 dark:text-slate-400">
-        Cargando portal del residente...
+      <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] p-4">
+        <div className="neu-surface px-6 py-4 text-sm font-medium text-[var(--neu-text-secondary)]">
+          Cargando portal del residente...
+        </div>
       </div>
     );
   }
@@ -35,11 +37,11 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-[var(--neu-bg)] pb-12">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-900/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-2 px-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
+    <div className="min-h-screen bg-[var(--neu-bg)] text-[var(--neu-text-primary)] pb-12">
+      <div className="sticky top-3 z-30 mx-auto max-w-2xl px-4 pt-3">
+        <header className="neu-surface flex min-h-16 items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
               <Building2 className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -49,29 +51,35 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
                     aria-label="Seleccionar condominio"
                     value={condo.id}
                     onChange={(e) => setActiveCondominioId(e.target.value)}
-                    className="appearance-none bg-transparent pr-6 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none cursor-pointer truncate max-w-[180px] sm:max-w-xs"
+                    className="appearance-none bg-transparent pr-6 text-sm font-bold text-[var(--neu-text-primary)] focus:outline-none cursor-pointer truncate max-w-[170px] sm:max-w-xs"
                   >
                     {user.membresias.map((m) => (
-                      <option key={m.condominio.id} value={m.condominio.id} className="dark:bg-slate-900">
+                      <option
+                        key={m.condominio.id}
+                        value={m.condominio.id}
+                        className="bg-[var(--neu-bg)] text-[var(--neu-text-primary)]"
+                      >
                         {m.condominio.nombre}
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-slate-500 dark:text-slate-400" />
+                  <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[var(--neu-text-secondary)]" />
                 </div>
               ) : (
-                <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{condo.nombre}</p>
+                <p className="text-sm font-bold text-[var(--neu-text-primary)] truncate">{condo.nombre}</p>
               )}
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{user.nombre_completo || user.email}</p>
+              <p className="text-xs text-[var(--neu-text-secondary)] truncate">
+                {user.nombre_completo || user.email}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <ThemeToggle />
             {canAccessAdmin && (
               <Link
                 href="/dashboard"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="neu-button min-h-10 px-3 py-1.5 text-xs"
               >
                 <LayoutDashboard className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Admin</span>
@@ -81,14 +89,14 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
               type="button"
               onClick={handleLogout}
               aria-label="Cerrar sesión"
-              className="inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-rose-400 transition-colors cursor-pointer"
+              className="neu-button neu-button--danger min-h-10 px-3 py-1.5 text-xs"
             >
               <LogOut className="h-4 w-4" />
               <span className="hidden sm:inline">Salir</span>
             </button>
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
 
       <main className="mx-auto w-full max-w-2xl px-4 pt-5">{children}</main>
     </div>
