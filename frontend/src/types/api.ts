@@ -25,6 +25,7 @@ export interface UsuarioMe {
   email: string;
   nombre_completo: string;
   telefono: string;
+  email_verificado?: boolean;
   membresias: Membresia[];
 }
 

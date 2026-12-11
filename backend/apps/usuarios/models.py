@@ -32,6 +32,7 @@ class Usuario(UUIDModel, AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True)
     nombre_completo = models.CharField(max_length=150, blank=True)
     telefono = EncryptedCharField(blank=True, default="")
+    email_verificado = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
 

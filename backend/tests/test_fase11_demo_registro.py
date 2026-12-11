@@ -160,6 +160,19 @@ def test_activar_plan_limpia_demo_atomicamente():
     condo_id = reg.data["usuario"]["membresias"][0]["condominio"]["id"]
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {reg.data['access']}")
 
+    # Sin verificar correo: debe bloquear activación de plan real (acceso suave)
+    unverified = client.post(
+        "/api/suscripcion/activar-plan/",
+        {"plan_codigo": "residencial"},
+        format="json",
+        HTTP_X_CONDOMINIO_ID=condo_id,
+    )
+    assert unverified.status_code == 400
+    assert "verificar tu correo" in unverified.data["detail"].lower()
+
+    # Marcar correo verificado
+    Usuario.objects.filter(email="demo_plan@ejemplo.ve").update(email_verificado=True)
+
     # Plan inválido: no debe tocar el demo (atomicidad)
     bad = client.post(
         "/api/suscripcion/activar-plan/",
@@ -194,7 +207,12 @@ def test_activar_plan_limpia_demo_atomicamente():
 @pytest.mark.django_db
 def test_activar_plan_bloquea_condominio_real_y_residente():
     cache.clear()
-    admin = Usuario.objects.create_user(email="real_admin@ejemplo.ve", password="ClaveSegura#2026!", nombre_completo="Real Admin")
+    admin = Usuario.objects.create_user(
+        email="real_admin@ejemplo.ve",
+        password="ClaveSegura#2026!",
+        nombre_completo="Real Admin",
+        email_verificado=True,
+    )
     residente = Usuario.objects.create_user(email="real_res@ejemplo.ve", password="ClaveSegura#2026!", nombre_completo="Residente")
     condo_real = Condominio.objects.create(
         nombre="Condominio Real",
@@ -227,3 +245,61 @@ def test_activar_plan_bloquea_condominio_real_y_residente():
         HTTP_X_CONDOMINIO_ID=str(condo_real.id),
     )
     assert res_forbidden.status_code == 403
+
+
+@pytest.mark.django_db
+def test_verificacion_correo_otp_flujo_completo():
+    import re
+    from django.core import mail
+
+    cache.clear()
+    mail.outbox.clear()
+    client = APIClient()
+
+    reg = client.post(
+        "/api/auth/registro/",
+        {"email": "otp_user@ejemplo.ve", "password": "ClaveSegura#2026!", "nombre_completo": "Usuario OTP"},
+        format="json",
+    )
+    assert reg.status_code == 201
+    assert reg.data["usuario"]["email_verificado"] is False
+    assert len(mail.outbox) == 1
+    match = re.search(r"\b(\d{6})\b", mail.outbox[0].body)
+    assert match is not None
+    codigo_inicial = match.group(1)
+
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {reg.data['access']}")
+
+    # Reenvío inmediato debe devolver 429 (cooldown 60s)
+    res_cd = client.post("/api/auth/reenviar-verificacion/")
+    assert res_cd.status_code == 429
+    assert res_cd.data["retry_after"] > 0
+
+    # Código incorrecto decrementa intentos y no verifica
+    bad_code = "000000" if codigo_inicial != "000000" else "999999"
+    res_bad = client.post("/api/auth/verificar-correo/", {"codigo": bad_code}, format="json")
+    assert res_bad.status_code == 400
+
+    # Agotar los 5 intentos invalida el OTP
+    for _ in range(4):
+        res_fail = client.post("/api/auth/verificar-correo/", {"codigo": bad_code}, format="json")
+        assert res_fail.status_code == 400
+    res_expired = client.post("/api/auth/verificar-correo/", {"codigo": codigo_inicial}, format="json")
+    assert res_expired.status_code == 400
+
+    # Limpiar cooldown y reenviar nuevo código
+    user = Usuario.objects.get(email="otp_user@ejemplo.ve")
+    cache.delete(f"email_otp_cd:{user.id}")
+    mail.outbox.clear()
+    res_resend = client.post("/api/auth/reenviar-verificacion/")
+    assert res_resend.status_code == 200
+    assert len(mail.outbox) == 1
+    nuevo_codigo = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
+
+    # Verificar con el nuevo código válido
+    res_ok = client.post("/api/auth/verificar-correo/", {"codigo": nuevo_codigo}, format="json")
+    assert res_ok.status_code == 200
+    assert res_ok.data["usuario"]["email_verificado"] is True
+    user.refresh_from_db()
+    assert user.email_verificado is True
+

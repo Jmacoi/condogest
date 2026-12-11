@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
@@ -37,9 +38,10 @@ const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
 
 export default function PlanYSeguridadPage() {
   const router = useRouter();
-  const { activeMembresia, refreshMe } = useAuth();
+  const { user, activeMembresia, refreshMe } = useAuth();
   const condoId = activeMembresia?.condominio.id;
   const isDemo = Boolean(activeMembresia?.condominio.es_demo);
+  const emailSinVerificar = user?.email_verificado === false;
 
   const [data, setData] = useState<SuscripcionActualResponse | null>(null);
   const [cuentas, setCuentas] = useState<CuentaBancariaCondominio[]>([]);
@@ -386,6 +388,11 @@ export default function PlanYSeguridadPage() {
               prueba del <strong>Modo Demo</strong> se retirarán para dejar el sistema en blanco.
             </p>
           </div>
+          {emailSinVerificar && (
+            <div className="neu-pressed rounded-2xl p-4 text-xs font-medium text-[var(--neu-danger)]">
+              Debes verificar tu correo electrónico antes de activar un plan real y limpiar el Modo Demo.
+            </div>
+          )}
           <div className="flex justify-end gap-2.5 pt-2">
             <Button
               type="button"
@@ -395,14 +402,20 @@ export default function PlanYSeguridadPage() {
             >
               Cancelar
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={handleConfirmarActivarPlanDemo}
-              disabled={changingPlan !== null}
-            >
-              {changingPlan ? "Activando..." : "Confirmar y Limpiar Demo"}
-            </Button>
+            {emailSinVerificar ? (
+              <Link href="/verificar-correo" className="neu-button neu-button--primary text-sm">
+                Verificar Correo Ahora
+              </Link>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleConfirmarActivarPlanDemo}
+                disabled={changingPlan !== null}
+              >
+                {changingPlan ? "Activando..." : "Confirmar y Limpiar Demo"}
+              </Button>
+            )}
           </div>
         </div>
       </Dialog>

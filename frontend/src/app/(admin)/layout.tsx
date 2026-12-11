@@ -301,6 +301,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-3.5 sm:p-6 lg:p-8">
+          {user.email_verificado === false && (
+            <div className="mb-4 neu-pressed flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                <MailWarning className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 text-[var(--neu-warning)]" />
+                <p className="text-xs sm:text-sm font-medium text-[var(--neu-text-primary)]">
+                  <strong className="font-semibold text-[var(--neu-warning)]">Correo sin verificar</strong> — Ingresa el
+                  código de 6 dígitos enviado a <span className="font-semibold">{user.email}</span> para poder activar
+                  un plan real.
+                </p>
+              </div>
+              <Link
+                href="/verificar-correo"
+                className="neu-button shrink-0 min-h-10 px-4 py-1.5 text-xs text-[var(--neu-warning)]"
+              >
+                Verificar Correo
+              </Link>
+            </div>
+          )}
           {condo.es_demo && (
             <div className="mb-5 neu-pressed flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start sm:items-center gap-2.5 min-w-0">

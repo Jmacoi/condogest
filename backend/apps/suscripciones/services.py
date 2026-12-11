@@ -139,6 +139,10 @@ def cambiar_plan(condominio, plan_codigo: str, usuario) -> SuscripcionCondominio
 @transaction.atomic
 def activar_plan_y_limpiar_demo(condominio, plan_codigo: str, usuario) -> dict:
     """Activa un plan real y retira atómicamente el entorno demo sin violar NoDeleteModel."""
+    if not getattr(usuario, "email_verificado", False):
+        raise ServicioError(
+            "Debes verificar tu correo electrónico antes de activar un plan real."
+        )
     if not condominio.es_demo:
         raise ServicioError(
             "Solo se puede ejecutar la limpieza de demostración sobre un condominio en Modo Demo."

@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -9,10 +11,18 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.condominios.models import Condominio
+from apps.core.money import ServicioError
 
 from .demo import crear_entorno_demo
 from .models import MiembroCondominio, Usuario
 from .throttles import RegisterRateThrottle
+from .verificacion import (
+    enviar_codigo_verificacion,
+    segundos_cooldown_restantes,
+    verificar_codigo_otp,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class CondominioResumenSerializer(serializers.ModelSerializer):
@@ -50,6 +60,7 @@ def _serialize_me(user: Usuario) -> dict:
         "email": user.email,
         "nombre_completo": user.nombre_completo,
         "telefono": user.telefono,
+        "email_verificado": user.email_verificado,
         "membresias": MembresiaSerializer(membresias, many=True).data,
     }
 
@@ -103,8 +114,14 @@ class RegistroView(APIView):
                 password=data["password"],
                 nombre_completo=data["nombre_completo"],
                 telefono=data.get("telefono", ""),
+                email_verificado=False,
             )
             crear_entorno_demo(user)
+
+        try:
+            enviar_codigo_verificacion(user, respetar_cooldown=False)
+        except Exception:
+            logger.exception("No se pudo enviar el código de verificación tras el registro de %s", user.email)
 
         refresh = RefreshToken.for_user(user)
         return Response(
@@ -117,8 +134,65 @@ class RegistroView(APIView):
         )
 
 
+class VerificarCorreoView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        codigo = str(request.data.get("codigo") or "")
+        try:
+            verificar_codigo_otp(request.user, codigo)
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "detail": "Correo electrónico verificado correctamente.",
+                "usuario": _serialize_me(request.user),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ReenviarVerificacionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if request.user.email_verificado:
+            return Response({"detail": "Tu correo electrónico ya está verificado."}, status=status.HTTP_200_OK)
+
+        rem = segundos_cooldown_restantes(request.user)
+        if rem > 0:
+            return Response(
+                {
+                    "detail": f"Debes esperar {rem} segundos antes de solicitar un nuevo código.",
+                    "retry_after": rem,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        try:
+            _, cooldown = enviar_codigo_verificacion(request.user, respetar_cooldown=True)
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        except Exception:
+            logger.exception("Error reenviando código de verificación a %s", request.user.email)
+            return Response(
+                {"detail": "No se pudo enviar el correo en este momento. Intenta más tarde."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            {
+                "detail": "Código de verificación enviado a tu correo electrónico.",
+                "cooldown_seconds": cooldown,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 urlpatterns = [
     path("me/", MeView.as_view(), name="auth-me"),
     path("registro/", RegistroView.as_view(), name="auth-registro"),
+    path("verificar-correo/", VerificarCorreoView.as_view(), name="auth-verificar-correo"),
+    path("reenviar-verificacion/", ReenviarVerificacionView.as_view(), name="auth-reenviar-verificacion"),
 ]
 
