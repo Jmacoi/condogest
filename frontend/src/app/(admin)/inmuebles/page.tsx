@@ -182,12 +182,13 @@ export default function InmueblesPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Inmuebles</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Directorio de unidades, alícuotas y estado de cuenta de {condo?.nombre}
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--neu-text-primary)]">Inmuebles</h1>
+          <p className="text-sm text-[var(--neu-text-secondary)]">
+            Directorio de unidades, alícuotas y estado de cuenta de{" "}
+            <span className="font-semibold text-[var(--neu-text-primary)]">{condo?.nombre}</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           <Button variant="outline" onClick={() => setCatOpen(true)}>
             <FolderTree className="h-4 w-4" />
             Categorías ({grupos.length})
@@ -206,10 +207,10 @@ export default function InmueblesPage() {
       {feedback && (
         <div
           role="status"
-          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
+          className={`neu-pressed flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
+              ? "text-[var(--neu-accent)]"
+              : "text-[var(--neu-danger)]"
           }`}
         >
           {feedback.type === "success" ? (
@@ -260,12 +261,12 @@ export default function InmueblesPage() {
               ))}
             </Select>
             <div className="relative w-full sm:w-60">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--neu-text-secondary)]" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar apto, torre o dueño..."
-                className="pl-9"
+                className="pl-10"
                 aria-label="Buscar inmuebles"
               />
             </div>
@@ -273,11 +274,11 @@ export default function InmueblesPage() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">Cargando inmuebles...</div>
+            <div className="py-12 text-center text-sm text-[var(--neu-text-secondary)]">Cargando inmuebles...</div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-12 text-center">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No se encontraron inmuebles</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <div className="neu-pressed rounded-2xl py-12 text-center">
+              <p className="text-sm font-semibold text-[var(--neu-text-primary)]">No se encontraron inmuebles</p>
+              <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">
                 Crea una unidad manualmente o importa tu plantilla de Excel.
               </p>
             </div>
@@ -285,7 +286,7 @@ export default function InmueblesPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
                     <th className="py-3 pr-4">Unidad</th>
                     <th className="py-3 pr-4">Propietario</th>
                     <th className="py-3 pr-4 text-right">Alícuota</th>
@@ -294,34 +295,34 @@ export default function InmueblesPage() {
                     <th className="py-3 text-right">Estado</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {filtered.map((inm) => {
                     const deuda = Number(inm.deuda_base);
                     return (
-                      <tr key={inm.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                      <tr key={inm.id} className="transition-colors">
                         <td className="py-3.5 pr-4">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="font-semibold text-slate-900 dark:text-slate-100">{inm.identificador}</p>
+                            <p className="font-semibold text-[var(--neu-text-primary)]">{inm.identificador}</p>
                             <Badge variant="default" className="text-[10px]">
                               {TIPO_UNIDAD_LABELS[inm.tipo_unidad] ?? inm.tipo_unidad}
                             </Badge>
                           </div>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="text-xs text-[var(--neu-text-secondary)]">
                             {inm.grupo_nombre || inm.torre_o_zona || "Sin categoría"}
                             {inm.piso_o_nivel ? ` • Nivel ${inm.piso_o_nivel}` : ""}
                           </p>
                         </td>
                         <td className="py-3.5 pr-4">
-                          <p className="font-medium text-slate-800 dark:text-slate-200">{inm.propietario_nombre || "—"}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">{inm.propietario_email}</p>
+                          <p className="font-medium text-[var(--neu-text-primary)]">{inm.propietario_nombre || "—"}</p>
+                          <p className="text-xs text-[var(--neu-text-secondary)]">{inm.propietario_email}</p>
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
+                        <td className="py-3.5 pr-4 text-right font-mono text-xs tabular-nums text-[var(--neu-text-secondary)]">
                           {Number(inm.alicuota).toFixed(4)}%
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-[var(--neu-text-primary)]">
                           {formatMoney(inm.deuda_base, base)}
                         </td>
-                        <td className="py-3.5 pr-4 text-right tabular-nums text-emerald-700 dark:text-emerald-400">
+                        <td className="py-3.5 pr-4 text-right font-medium tabular-nums text-[var(--neu-accent)]">
                           {formatMoney(inm.saldo_a_favor_base, base)}
                         </td>
                         <td className="py-3.5 text-right">
@@ -479,7 +480,7 @@ export default function InmueblesPage() {
         description="Organiza edificios, torres, pisos, manzanas o zonas (incluso en jerarquía Edificio → Piso)."
       >
         <div className="space-y-5">
-          <form onSubmit={handleCreateCategoria} className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+          <form onSubmit={handleCreateCategoria} className="neu-pressed space-y-3 rounded-2xl p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="cat-nombre">Nombre *</Label>
@@ -529,24 +530,24 @@ export default function InmueblesPage() {
             </div>
           </form>
 
-          <div className="space-y-2 max-h-60 overflow-y-auto">
+          <div className="space-y-2.5 max-h-60 overflow-y-auto pl-1 pr-4 py-1">
             {grupos.length === 0 ? (
-              <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-4">
+              <p className="text-center text-xs text-[var(--neu-text-secondary)] py-4">
                 Aún no has creado categorías para este condominio.
               </p>
             ) : (
               grupos.map((g) => (
                 <div
                   key={g.id}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-sm"
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--neu-bg)] shadow-[var(--neu-elevation-sm)] px-4 py-3 text-sm"
                 >
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{g.ruta_completa}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[var(--neu-text-primary)] truncate">{g.ruta_completa}</p>
+                    <p className="text-xs text-[var(--neu-text-secondary)]">
                       {TIPO_GRUPO_LABELS[g.tipo]} • {g.cantidad_inmuebles} unidades
                     </p>
                   </div>
-                  <Badge variant="default">{g.cantidad_inmuebles}</Badge>
+                  <Badge variant="default" className="shrink-0">{g.cantidad_inmuebles}</Badge>
                 </div>
               ))
             )}
@@ -562,10 +563,10 @@ export default function InmueblesPage() {
         description="Carga masiva atómica (todo o nada) con validación de alícuotas y propietarios."
       >
         <form onSubmit={handleImport} className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/60 p-4 text-xs text-slate-600 dark:text-slate-300 space-y-2.5">
+          <div className="neu-pressed rounded-2xl p-4 text-xs text-[var(--neu-text-secondary)] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <p className="font-semibold text-[var(--neu-text-primary)] flex items-center gap-1.5">
+                <FileSpreadsheet className="h-4 w-4 text-[var(--neu-accent)]" />
                 Plantilla oficial con validaciones:
               </p>
               <Button
@@ -579,13 +580,13 @@ export default function InmueblesPage() {
                 {downloadingTpl ? "Generando..." : "Descargar Plantilla (.xlsx)"}
               </Button>
             </div>
-            <p className="font-mono text-[11px] text-slate-700 dark:text-slate-400">
+            <p className="font-mono text-[11px] text-[var(--neu-text-secondary)]">
               torre_o_zona | identificador | alicuota | propietario_email | propietario_nombre | saldo_a_favor_inicial
             </p>
           </div>
 
           {importErrors.length > 0 && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/70 dark:bg-rose-950/50 p-3 text-xs text-rose-800 dark:text-rose-200 space-y-1">
+            <div className="neu-pressed rounded-2xl p-3.5 text-xs text-[var(--neu-danger)] space-y-1">
               <p className="font-semibold">Se encontraron errores (no se importó ningún registro):</p>
               <ul className="list-disc pl-4 space-y-0.5">
                 {importErrors.map((err, idx) => (
