@@ -11,14 +11,15 @@ from rest_framework.response import Response
 from rest_framework.routers import DefaultRouter
 from rest_framework.views import APIView
 
-from apps.core.money import q2
+from apps.core.money import ServicioError, q2
 from apps.finanzas.models import AvisoCobro
 from apps.finanzas.services import _ids_grupo_y_descendientes
+from apps.suscripciones.services import verificar_cupo_inmuebles
 from apps.usuarios.models import MiembroCondominio, Rol, Usuario
 from apps.usuarios.permissions import IsCondominioMember
 
 from .importador import ImportacionError, importar_inmuebles
-from .models import GrupoInmueble, Inmueble
+from .models import CuentaBancariaCondominio, GrupoInmueble, Inmueble
 from .plantilla import XLSX_CONTENT_TYPE, generar_plantilla_inmuebles_xlsx
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -213,6 +214,10 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
     def create(self, request):
         if request.rol not in WRITE_ADMIN_ROLES:
             return Response({"detail": "Solo administradores pueden crear inmuebles."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            verificar_cupo_inmuebles(request.condominio, nuevos=1)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_402_PAYMENT_REQUIRED)
         raw = request.data.copy()
         if raw.get("grupo") == "":
             raw["grupo"] = None
@@ -286,10 +291,56 @@ class PlantillaInmueblesView(APIView):
         return resp
 
 
+class CuentaBancariaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CuentaBancariaCondominio
+        fields = [
+            "id",
+            "banco_o_plataforma",
+            "tipo",
+            "titular",
+            "titular_documento",
+            "numero_o_dato",
+            "nota_interna",
+            "activa",
+            "creado_en",
+        ]
+
+
+class CuentaBancariaListCreateView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def get(self, request):
+        qs = CuentaBancariaCondominio.objects.filter(condominio=request.condominio)
+        if request.rol not in ADMIN_ROLES:
+            qs = qs.filter(activa=True)
+        return Response(CuentaBancariaSerializer(qs, many=True).data)
+
+    def post(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            return Response({"detail": "Solo administradores pueden registrar cuentas receptoras."}, status=403)
+        ser = CuentaBancariaSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        cuenta = CuentaBancariaCondominio.objects.create(condominio=request.condominio, **ser.validated_data)
+        return Response(CuentaBancariaSerializer(cuenta).data, status=status.HTTP_201_CREATED)
+
+
+class DesactivarCuentaBancariaView(APIView):
+    permission_classes = [IsAdminCondominio]
+
+    def post(self, request, pk):
+        cuenta = get_object_or_404(CuentaBancariaCondominio.objects.filter(condominio=request.condominio), pk=pk)
+        cuenta.activa = False
+        cuenta.save(update_fields=["activa", "actualizado_en"])
+        return Response(CuentaBancariaSerializer(cuenta).data)
+
+
 router = DefaultRouter()
 router.register("inmuebles", InmuebleViewSet, basename="inmueble")
 router.register("grupos-inmuebles", GrupoInmuebleViewSet, basename="grupo-inmueble")
 urlpatterns = [
     path("inmuebles/plantilla.xlsx", PlantillaInmueblesView.as_view(), name="inmuebles-plantilla"),
     path("inmuebles/importar/", ImportarInmueblesView.as_view(), name="inmuebles-importar"),
+    path("cuentas-bancarias/", CuentaBancariaListCreateView.as_view(), name="cuentas-bancarias-list"),
+    path("cuentas-bancarias/<uuid:pk>/desactivar/", DesactivarCuentaBancariaView.as_view(), name="cuentas-bancarias-desactivar"),
 ] + router.urls

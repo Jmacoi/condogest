@@ -9,6 +9,8 @@ psycopg[binary]
 python-dotenv
 gunicorn
 whitenoise
+cryptography
+argon2-cffi
 pytest
 pytest-django
 weasyprint

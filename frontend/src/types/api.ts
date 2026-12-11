@@ -311,3 +311,49 @@ export interface NotificarMorososResult {
   errores: number;
 }
 
+export interface PlanSuscripcion {
+  id: string;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  max_inmuebles: number;
+  precio_mensual_base: string;
+  permite_notificacion_morosos: boolean;
+  permite_estadisticas_avanzadas: boolean;
+  permite_categorias_jerarquicas: boolean;
+  orden: number;
+}
+
+export interface SuscripcionActualResponse {
+  suscripcion: {
+    id: string;
+    estado: "prueba" | "activa" | "vencida" | "suspendida";
+    fecha_inicio: string;
+    fecha_fin: string | null;
+    plan: PlanSuscripcion;
+    inmuebles_usados: number;
+    limite_inmuebles: number;
+    porcentaje_uso: number;
+  };
+  planes: PlanSuscripcion[];
+}
+
+export type TipoCuentaBancaria =
+  | "pago_movil"
+  | "transferencia_ves"
+  | "zelle"
+  | "usdt"
+  | "transferencia_eur";
+
+export interface CuentaBancariaCondominio {
+  id: string;
+  banco_o_plataforma: string;
+  tipo: TipoCuentaBancaria;
+  titular: string;
+  titular_documento: string;
+  numero_o_dato: string;
+  nota_interna: string;
+  activa: boolean;
+  creado_en: string;
+}
+

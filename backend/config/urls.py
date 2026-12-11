@@ -79,6 +79,7 @@ urlpatterns = [
     path("api/", include("apps.condominios.urls")),
     path("api/", include("apps.finanzas.urls")),
     path("api/", include("apps.pagos.urls")),
+    path("api/", include("apps.suscripciones.urls")),
 ]
 
 if settings.DEBUG:

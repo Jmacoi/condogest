@@ -6,6 +6,8 @@ from django.db import transaction
 from openpyxl import load_workbook
 
 from apps.core.audit import registrar_auditoria
+from apps.core.money import ServicioError
+from apps.suscripciones.services import verificar_cupo_inmuebles
 from apps.usuarios.models import Usuario
 
 from .models import Inmueble
@@ -110,6 +112,10 @@ def importar_inmuebles(condominio, archivo, usuario):
     errores, registros = _validar(condominio, cabecera, filas)
     if errores:
         raise ImportacionError(errores)
+    try:
+        verificar_cupo_inmuebles(condominio, nuevos=len(registros))
+    except ServicioError as e:
+        raise ImportacionError([str(e)])
     with transaction.atomic():
         for r in registros:
             propietario = Usuario.objects.filter(email__iexact=r["email"]).first()

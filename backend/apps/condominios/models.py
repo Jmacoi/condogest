@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from apps.core.crypto import EncryptedCharField, EncryptedTextField
 from apps.core.models import TenantModel, TimeStampedModel
 
 
@@ -111,3 +112,26 @@ class Inmueble(TenantModel):
 
     def __str__(self):
         return f"{self.torre_o_zona} {self.identificador}".strip()
+
+
+class CuentaBancariaCondominio(TenantModel):
+    class TipoCuenta(models.TextChoices):
+        PAGO_MOVIL = "pago_movil", "Pago Móvil"
+        TRANSFERENCIA_VES = "transferencia_ves", "Transferencia Bancaria (Bs.)"
+        ZELLE = "zelle", "Zelle (USD)"
+        USDT = "usdt", "USDT (Cripto)"
+        TRANSFERENCIA_EUR = "transferencia_eur", "Transferencia (EUR)"
+
+    banco_o_plataforma = models.CharField(max_length=80)
+    tipo = models.CharField(max_length=25, choices=TipoCuenta.choices)
+    titular = models.CharField(max_length=120)
+    titular_documento = EncryptedCharField(blank=True, default="")
+    numero_o_dato = EncryptedCharField()
+    nota_interna = EncryptedTextField(blank=True, default="")
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-activa", "banco_o_plataforma"]
+
+    def __str__(self):
+        return f"{self.banco_o_plataforma} ({self.get_tipo_display()})"

@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   MailWarning,
   FileSpreadsheet,
+  ShieldCheck,
   LogOut,
   Menu,
   X,
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { href: "/conciliacion", label: "Conciliación", icon: CheckCircle2 },
   { href: "/morosidad", label: "Cobranza Morosos", icon: MailWarning },
   { href: "/reportes", label: "Reportes PDF / Excel", icon: FileSpreadsheet },
+  { href: "/plan", label: "Plan y Seguridad", icon: ShieldCheck },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

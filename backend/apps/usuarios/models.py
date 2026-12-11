@@ -2,6 +2,7 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 
+from apps.core.crypto import EncryptedCharField
 from apps.core.models import TimeStampedModel, UUIDModel
 
 
@@ -30,7 +31,7 @@ class UsuarioManager(BaseUserManager):
 class Usuario(UUIDModel, AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True)
     nombre_completo = models.CharField(max_length=150, blank=True)
-    telefono = models.CharField(max_length=30, blank=True)
+    telefono = EncryptedCharField(blank=True, default="")
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
 
