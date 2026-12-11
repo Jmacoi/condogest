@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { extractErrorMessage } from "@/lib/api";
+import { api, extractErrorMessage } from "@/lib/api";
 import { isAdminRole } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -18,11 +18,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [wakingUp, setWakingUp] = useState(false);
+
+  // Pre-calentamiento silencioso del backend mientras el usuario escribe sus credenciales
+  useEffect(() => {
+    api.get("/health/", { timeout: 65000 }).catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
+    setWakingUp(false);
+    const slowTimer = window.setTimeout(() => setWakingUp(true), 4000);
     try {
       const me = await login(email.trim(), password);
       const first = me.membresias[0];
@@ -34,7 +42,9 @@ export default function LoginPage() {
     } catch (err) {
       setError(extractErrorMessage(err, "Credenciales inválidas. Verifica tu correo y contraseña."));
     } finally {
+      window.clearTimeout(slowTimer);
       setSubmitting(false);
+      setWakingUp(false);
     }
   }
 
@@ -105,7 +115,11 @@ export default function LoginPage() {
               </div>
 
               <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-                {submitting ? "Verificando..." : "Ingresar a la plataforma"}
+                {submitting
+                  ? wakingUp
+                    ? "Despertando servidor, un momento..."
+                    : "Verificando..."
+                  : "Ingresar a la plataforma"}
                 {!submitting && <ArrowRight className="h-4 w-4" />}
               </Button>
             </form>
