@@ -70,7 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
+    <div className="flex min-h-screen overflow-x-clip bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
       {/* Sidebar Desktop */}
       <aside className="hidden w-68 shrink-0 flex-col neu-surface lg:sticky lg:top-4 lg:my-4 lg:ml-4 lg:flex lg:h-[calc(100vh-2rem)]">
         <div className="flex h-20 items-center gap-3 px-5">
@@ -204,8 +204,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar with Condominio Switcher */}
-        <header className="sticky top-3 z-30 mx-3 mt-3 flex min-h-16 items-center justify-between gap-3 px-3.5 py-2.5 neu-surface sm:mx-6 sm:px-5 lg:mx-8 lg:top-4 lg:mt-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-3 z-30 mx-3.5 mt-3 flex min-h-16 items-center justify-between gap-2.5 px-3.5 py-2.5 neu-surface sm:mx-6 sm:px-5 lg:mx-8 lg:top-4 lg:mt-4">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -215,16 +215,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="relative flex items-center gap-2.5 min-w-0">
+            <div className="relative flex items-center gap-2.5 min-w-0 flex-1">
               <label htmlFor="condominio-selector" className="sr-only">
                 Seleccionar condominio activo
               </label>
-              <div className="relative flex items-center">
+              <div className="relative flex items-center min-w-0 flex-1 sm:flex-initial">
                 <select
                   id="condominio-selector"
                   value={condo.id}
                   onChange={(e) => setActiveCondominioId(e.target.value)}
-                  className="neu-input h-11 min-h-0 appearance-none py-2 pl-4 pr-9 text-sm font-semibold cursor-pointer max-w-[190px] sm:max-w-xs truncate"
+                  className="neu-input h-11 min-h-0 w-full appearance-none py-2 pl-3.5 pr-9 text-sm font-semibold cursor-pointer sm:max-w-xs truncate"
                 >
                   {user.membresias.map((m) => (
                     <option key={m.condominio.id} value={m.condominio.id}>
@@ -235,7 +235,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-[var(--neu-text-secondary)]" />
               </div>
 
-              <div className="hidden sm:flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-2 shrink-0">
                 <Badge variant="default" className="font-mono">
                   {condo.rif}
                 </Badge>
@@ -255,7 +255,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-3.5 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

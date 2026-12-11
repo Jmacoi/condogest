@@ -15,6 +15,12 @@ html.dark {
   color-scheme: dark;
 }
 
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   background-color: var(--neu-bg);
   color: var(--neu-text-primary);

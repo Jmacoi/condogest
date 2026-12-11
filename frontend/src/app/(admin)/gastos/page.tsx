@@ -337,18 +337,18 @@ export default function GastosPeriodosPage() {
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                      <th className="py-3 pr-4">Categoría / Descripción</th>
-                      <th className="py-3 pr-4">Proveedor</th>
-                      <th className="py-3 pr-4">Reparto</th>
-                      <th className="py-3 pr-4 text-right">Monto ({base})</th>
-                      <th className="py-3 pr-4">Factura</th>
+                      <th className="py-3 pr-3">Categoría / Descripción</th>
+                      <th className="hidden md:table-cell py-3 pr-4">Proveedor</th>
+                      <th className="hidden sm:table-cell py-3 pr-4">Reparto</th>
+                      <th className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
+                      <th className="hidden lg:table-cell py-3 pr-4">Factura</th>
                       <th className="py-3 text-right">Acción</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {gastos.map((g) => (
                       <tr key={g.id} className={g.anulado ? "opacity-60" : "transition-colors"}>
-                        <td className="py-3.5 pr-4">
+                        <td className="py-3.5 pr-3">
                           <p
                             className={`font-semibold ${
                               g.anulado
@@ -361,25 +361,29 @@ export default function GastosPeriodosPage() {
                           {g.descripcion && (
                             <p className="text-xs text-[var(--neu-text-secondary)]">{g.descripcion}</p>
                           )}
+                          <p className="text-[11px] text-[var(--neu-text-secondary)] sm:hidden">
+                            {REPARTO_LABELS[g.tipo_reparto]}
+                            {g.proveedor ? ` • ${g.proveedor}` : ""}
+                          </p>
                         </td>
-                        <td className="py-3.5 pr-4 text-[var(--neu-text-secondary)]">{g.proveedor || "—"}</td>
-                        <td className="py-3.5 pr-4">
+                        <td className="hidden md:table-cell py-3.5 pr-4 text-[var(--neu-text-secondary)]">{g.proveedor || "—"}</td>
+                        <td className="hidden sm:table-cell py-3.5 pr-4">
                           <Badge variant="default">
                             {REPARTO_LABELS[g.tipo_reparto]}
                             {g.inmueble_label ? ` (${g.inmueble_label})` : ""}
                             {g.grupo_objetivo_label ? ` • ${g.grupo_objetivo_label}` : ""}
                           </Badge>
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-[var(--neu-text-primary)]">
+                        <td className="py-3.5 pr-3 text-right font-semibold tabular-nums whitespace-nowrap text-[var(--neu-text-primary)]">
                           {formatMoney(g.monto_base, base)}
                         </td>
-                        <td className="py-3.5 pr-4">
+                        <td className="hidden lg:table-cell py-3.5 pr-4">
                           {g.archivo_factura_url ? (
                             <a
                               href={g.archivo_factura_url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--neu-info)] hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--neu-info)] hover:underline whitespace-nowrap"
                             >
                               <FileText className="h-3.5 w-3.5" /> Ver factura
                               <ExternalLink className="h-3 w-3" />
@@ -388,7 +392,7 @@ export default function GastosPeriodosPage() {
                             <span className="text-xs text-[var(--neu-text-secondary)]">Sin adjunto</span>
                           )}
                         </td>
-                        <td className="py-3.5 text-right">
+                        <td className="py-3.5 text-right whitespace-nowrap">
                           {g.anulado ? (
                             <Badge variant="danger">Anulado</Badge>
                           ) : selectedPeriodo.estado === "borrador" ? (

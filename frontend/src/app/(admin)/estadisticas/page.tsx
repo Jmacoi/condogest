@@ -418,11 +418,11 @@ export default function EstadisticasModularesPage() {
             <CardDescription>Distribución de cuentas por cobrar según días de mora y top morosos</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="grid gap-3.5 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               {ag.rangos.map((r) => (
                 <div key={r.id} className="neu-pressed rounded-2xl p-3.5">
                   <p className="text-[11px] font-medium text-[var(--neu-text-secondary)]">{r.label}</p>
-                  <p className="mt-1 text-base font-bold tabular-nums text-[var(--neu-text-primary)]">
+                  <p className="mt-1 text-base font-bold tabular-nums text-[var(--neu-text-primary)] whitespace-nowrap">
                     {formatMoney(r.monto_base, base)}
                   </p>
                   <p className="text-[11px] text-[var(--neu-text-secondary)]">{r.avisos} avisos</p>
@@ -435,27 +435,32 @@ export default function EstadisticasModularesPage() {
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
-                      <th className="py-2.5 pr-4">Inmueble</th>
-                      <th className="py-2.5 pr-4">Categoría</th>
-                      <th className="py-2.5 pr-4">Propietario</th>
-                      <th className="py-2.5 pr-4 text-right">Avisos</th>
-                      <th className="py-2.5 pr-4 text-right">Días Mora</th>
-                      <th className="py-2.5 text-right">Deuda ({base})</th>
+                      <th className="py-2.5 pr-3">Inmueble</th>
+                      <th className="hidden sm:table-cell py-2.5 pr-4">Categoría</th>
+                      <th className="py-2.5 pr-3">Propietario</th>
+                      <th className="hidden sm:table-cell py-2.5 pr-4 text-right">Avisos</th>
+                      <th className="py-2.5 pr-3 text-right">Mora</th>
+                      <th className="py-2.5 text-right whitespace-nowrap">Deuda ({base})</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {ag.top_morosos.map((m) => (
                       <tr key={m.inmueble_id}>
-                        <td className="py-3 pr-4 font-semibold text-[var(--neu-text-primary)]">{m.inmueble}</td>
-                        <td className="py-3 pr-4 text-xs text-[var(--neu-text-secondary)]">{m.categoria}</td>
-                        <td className="py-3 pr-4 text-[var(--neu-text-primary)]">{m.propietario}</td>
-                        <td className="py-3 pr-4 text-right tabular-nums text-[var(--neu-text-primary)]">{m.avisos}</td>
-                        <td className="py-3 pr-4 text-right">
+                        <td className="py-3 pr-3">
+                          <p className="font-semibold text-[var(--neu-text-primary)]">{m.inmueble}</p>
+                          <p className="text-[11px] text-[var(--neu-text-secondary)] sm:hidden">
+                            {m.categoria} • {m.avisos} {m.avisos === 1 ? "aviso" : "avisos"}
+                          </p>
+                        </td>
+                        <td className="hidden sm:table-cell py-3 pr-4 text-xs text-[var(--neu-text-secondary)]">{m.categoria}</td>
+                        <td className="py-3 pr-3 text-xs sm:text-sm text-[var(--neu-text-primary)]">{m.propietario}</td>
+                        <td className="hidden sm:table-cell py-3 pr-4 text-right tabular-nums text-[var(--neu-text-primary)]">{m.avisos}</td>
+                        <td className="py-3 pr-3 text-right whitespace-nowrap">
                           <Badge variant={m.max_dias_mora > 60 ? "danger" : m.max_dias_mora > 0 ? "warning" : "default"}>
                             {m.max_dias_mora} d
                           </Badge>
                         </td>
-                        <td className="py-3 text-right font-bold tabular-nums text-[var(--neu-text-primary)]">
+                        <td className="py-3 text-right font-bold tabular-nums whitespace-nowrap text-[var(--neu-text-primary)]">
                           {formatMoney(m.deuda_base, base)}
                         </td>
                       </tr>
@@ -514,7 +519,7 @@ export default function EstadisticasModularesPage() {
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
           {visibleItems.map((item) => (
-            <div key={item.id} className={gridSpanClass(item.size)}>
+            <div key={item.id} className={`min-w-0 ${gridSpanClass(item.size)}`}>
               {renderWidget(item)}
             </div>
           ))}

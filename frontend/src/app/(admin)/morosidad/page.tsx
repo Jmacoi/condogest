@@ -304,37 +304,40 @@ export default function CobranzaMorososPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
-                    <th className="py-2.5 pr-4">Fecha</th>
-                    <th className="py-2.5 pr-4">Inmueble</th>
-                    <th className="py-2.5 pr-4">Destinatario</th>
-                    <th className="py-2.5 pr-4">Tipo</th>
-                    <th className="py-2.5 pr-4">PDF</th>
+                    <th className="py-2.5 pr-3">Fecha</th>
+                    <th className="py-2.5 pr-3">Inmueble</th>
+                    <th className="hidden md:table-cell py-2.5 pr-4">Destinatario</th>
+                    <th className="hidden sm:table-cell py-2.5 pr-4">Tipo</th>
+                    <th className="hidden sm:table-cell py-2.5 pr-4">PDF</th>
                     <th className="py-2.5 text-right">Estado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {historial.map((h) => (
                     <tr key={h.id}>
-                      <td className="py-3 pr-4 text-xs text-[var(--neu-text-secondary)] whitespace-nowrap">
-                        {new Date(h.creado_en).toLocaleString("es-VE")}
+                      <td className="py-3 pr-3 text-xs text-[var(--neu-text-secondary)] whitespace-nowrap">
+                        {new Date(h.creado_en).toLocaleDateString("es-VE")}
                       </td>
-                      <td className="py-3 pr-4 font-semibold text-[var(--neu-text-primary)]">
-                        {h.inmueble_label || "—"}
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold text-[var(--neu-text-primary)]">{h.inmueble_label || "—"}</p>
+                        <p className="text-[11px] text-[var(--neu-text-secondary)] md:hidden truncate max-w-[150px]">
+                          {h.destinatario_email}
+                        </p>
                       </td>
-                      <td className="py-3 pr-4 text-xs text-[var(--neu-text-secondary)]">{h.destinatario_email}</td>
-                      <td className="py-3 pr-4">
+                      <td className="hidden md:table-cell py-3 pr-4 text-xs text-[var(--neu-text-secondary)]">{h.destinatario_email}</td>
+                      <td className="hidden sm:table-cell py-3 pr-4">
                         <Badge variant="default">{TIPO_NOTIF_LABELS[h.tipo] ?? h.tipo}</Badge>
                       </td>
-                      <td className="py-3 pr-4">
+                      <td className="hidden sm:table-cell py-3 pr-4">
                         {h.adjunto_pdf ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--neu-accent)]">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--neu-accent)] whitespace-nowrap">
                             <FileText className="h-3.5 w-3.5" /> Adjunto
                           </span>
                         ) : (
                           <span className="text-xs text-[var(--neu-text-secondary)]">—</span>
                         )}
                       </td>
-                      <td className="py-3 text-right">
+                      <td className="py-3 text-right whitespace-nowrap">
                         <Badge variant={h.estado === "enviado" ? "success" : "danger"}>{h.estado}</Badge>
                       </td>
                     </tr>

@@ -287,11 +287,11 @@ export default function InmueblesPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                    <th className="py-3 pr-4">Unidad</th>
-                    <th className="py-3 pr-4">Propietario</th>
-                    <th className="py-3 pr-4 text-right">Alícuota</th>
-                    <th className="py-3 pr-4 text-right">Deuda ({base})</th>
-                    <th className="py-3 pr-4 text-right">Saldo a Favor</th>
+                    <th className="py-3 pr-3">Unidad</th>
+                    <th className="hidden md:table-cell py-3 pr-4">Propietario</th>
+                    <th className="hidden sm:table-cell py-3 pr-4 text-right">Alícuota</th>
+                    <th className="py-3 pr-3 text-right whitespace-nowrap">Deuda ({base})</th>
+                    <th className="hidden lg:table-cell py-3 pr-4 text-right whitespace-nowrap">Saldo a Favor</th>
                     <th className="py-3 text-right">Estado</th>
                   </tr>
                 </thead>
@@ -300,7 +300,7 @@ export default function InmueblesPage() {
                     const deuda = Number(inm.deuda_base);
                     return (
                       <tr key={inm.id} className="transition-colors">
-                        <td className="py-3.5 pr-4">
+                        <td className="py-3.5 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="font-semibold text-[var(--neu-text-primary)]">{inm.identificador}</p>
                             <Badge variant="default" className="text-[10px]">
@@ -311,21 +311,24 @@ export default function InmueblesPage() {
                             {inm.grupo_nombre || inm.torre_o_zona || "Sin categoría"}
                             {inm.piso_o_nivel ? ` • Nivel ${inm.piso_o_nivel}` : ""}
                           </p>
+                          <p className="text-[11px] text-[var(--neu-text-secondary)] md:hidden truncate max-w-[160px]">
+                            {inm.propietario_nombre || inm.propietario_email}
+                          </p>
                         </td>
-                        <td className="py-3.5 pr-4">
+                        <td className="hidden md:table-cell py-3.5 pr-4">
                           <p className="font-medium text-[var(--neu-text-primary)]">{inm.propietario_nombre || "—"}</p>
                           <p className="text-xs text-[var(--neu-text-secondary)]">{inm.propietario_email}</p>
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-mono text-xs tabular-nums text-[var(--neu-text-secondary)]">
+                        <td className="hidden sm:table-cell py-3.5 pr-4 text-right font-mono text-xs tabular-nums whitespace-nowrap text-[var(--neu-text-secondary)]">
                           {Number(inm.alicuota).toFixed(4)}%
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-semibold tabular-nums text-[var(--neu-text-primary)]">
+                        <td className="py-3.5 pr-3 text-right font-semibold tabular-nums whitespace-nowrap text-[var(--neu-text-primary)]">
                           {formatMoney(inm.deuda_base, base)}
                         </td>
-                        <td className="py-3.5 pr-4 text-right font-medium tabular-nums text-[var(--neu-accent)]">
+                        <td className="hidden lg:table-cell py-3.5 pr-4 text-right font-medium tabular-nums whitespace-nowrap text-[var(--neu-accent)]">
                           {formatMoney(inm.saldo_a_favor_base, base)}
                         </td>
-                        <td className="py-3.5 text-right">
+                        <td className="py-3.5 text-right whitespace-nowrap">
                           <Badge variant={deuda <= 0 ? "success" : "danger"}>
                             {deuda <= 0 ? "Solvente" : "Moroso"}
                           </Badge>
