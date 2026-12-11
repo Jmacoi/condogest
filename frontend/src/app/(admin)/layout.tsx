@@ -54,8 +54,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (loading || !user || !activeMembresia) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] text-sm text-slate-600 dark:text-slate-400">
-        Cargando panel administrativo...
+      <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] p-4">
+        <div className="neu-surface px-6 py-4 text-sm font-medium text-[var(--neu-text-secondary)]">
+          Cargando panel administrativo...
+        </div>
       </div>
     );
   }
@@ -68,20 +70,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen bg-[var(--neu-bg)]">
+    <div className="flex min-h-screen bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
       {/* Sidebar Desktop */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 dark:border-slate-800 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
+      <aside className="hidden w-68 shrink-0 flex-col neu-surface lg:sticky lg:top-4 lg:my-4 lg:ml-4 lg:flex lg:h-[calc(100vh-2rem)]">
+        <div className="flex h-20 items-center gap-3 px-5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
             <Building2 className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">CondoGest</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">Panel Ejecutivo</p>
+            <p className="text-base font-bold tracking-tight text-[var(--neu-text-primary)]">CondoGest</p>
+            <p className="text-xs text-[var(--neu-text-secondary)] truncate">Panel Ejecutivo</p>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Navegación administrativa">
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-2" aria-label="Navegación administrativa">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -90,10 +92,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 cursor-pointer",
+                  "flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2",
                   active
-                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 shadow-xs"
-                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                    ? "neu-pressed font-semibold text-[var(--neu-accent)]"
+                    : "font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] hover:shadow-[var(--neu-elevation-sm)]"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -103,23 +105,25 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        <div className="border-t border-slate-200 dark:border-slate-800 p-3 space-y-2">
+        <div className="p-3.5 space-y-3">
           <Link
             href="/portal"
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition-colors"
+            className="flex min-h-[44px] items-center gap-2.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[var(--neu-text-secondary)] transition-all duration-150 hover:text-[var(--neu-accent)] hover:shadow-[var(--neu-elevation-sm)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
           >
-            <Smartphone className="h-4 w-4" />
+            <Smartphone className="h-4 w-4 shrink-0" />
             <span>Ver Portal Residente</span>
           </Link>
-          <div className="rounded-lg bg-slate-50 p-3 border border-slate-200/70 dark:bg-slate-950/60 dark:border-slate-800">
-            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{user.nombre_completo || user.email}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
-            <div className="mt-2 flex items-center justify-between">
+          <div className="neu-pressed rounded-2xl p-3.5">
+            <p className="text-xs font-semibold text-[var(--neu-text-primary)] truncate">
+              {user.nombre_completo || user.email}
+            </p>
+            <p className="text-xs text-[var(--neu-text-secondary)] truncate">{user.email}</p>
+            <div className="mt-2.5 flex items-center justify-between gap-2">
               <Badge variant="info">{ROL_LABELS[activeMembresia.rol]}</Badge>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-danger)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Salir
@@ -132,51 +136,62 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Mobile drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-slate-950/60" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white dark:bg-slate-900 shadow-xl">
-            <div className="flex h-16 items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
-                  <Building2 className="h-4 w-4" />
+          <div
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col rounded-r-[22px] bg-[var(--neu-bg)] shadow-[var(--neu-elevation-lg)]">
+            <div className="flex h-20 items-center justify-between px-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+                  <Building2 className="h-5 w-5" />
                 </div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">CondoGest</span>
+                <span className="text-base font-bold text-[var(--neu-text-primary)]">CondoGest</span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Cerrar menú"
-                className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                className="neu-button h-11 w-11 p-0 rounded-2xl"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <nav className="flex-1 space-y-1 p-3">
+            <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-2" aria-label="Navegación móvil">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors",
+                      "flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition-all duration-150",
                       active
-                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950"
-                        : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                        ? "neu-pressed font-semibold text-[var(--neu-accent)]"
+                        : "font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] hover:shadow-[var(--neu-elevation-sm)]"
                     )}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     <span>{item.label}</span>
                   </Link>
                 );
               })}
             </nav>
-            <div className="border-t border-slate-200 dark:border-slate-800 p-4">
+            <div className="p-4 space-y-3">
+              <Link
+                href="/portal"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-h-[44px] items-center gap-2.5 rounded-2xl px-3.5 py-2 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)] hover:shadow-[var(--neu-elevation-sm)]"
+              >
+                <Smartphone className="h-4 w-4 shrink-0" />
+                <span>Ver Portal Residente</span>
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 py-2.5 text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                className="neu-button neu-button--danger w-full text-sm"
               >
                 <LogOut className="h-4 w-4" />
                 Cerrar sesión
@@ -189,18 +204,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar with Condominio Switcher */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 dark:border-slate-800 dark:bg-slate-900/95 px-4 backdrop-blur-xs sm:px-6">
+        <header className="sticky top-3 z-30 mx-3 mt-3 flex min-h-16 items-center justify-between gap-3 px-3.5 py-2.5 neu-surface sm:mx-6 sm:px-5 lg:mx-8 lg:top-4 lg:mt-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Abrir menú"
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden cursor-pointer"
+              className="neu-button h-11 w-11 shrink-0 p-0 rounded-2xl lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="relative flex items-center gap-2 min-w-0">
+            <div className="relative flex items-center gap-2.5 min-w-0">
               <label htmlFor="condominio-selector" className="sr-only">
                 Seleccionar condominio activo
               </label>
@@ -209,7 +224,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   id="condominio-selector"
                   value={condo.id}
                   onChange={(e) => setActiveCondominioId(e.target.value)}
-                  className="h-10 appearance-none rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-9 text-sm font-semibold text-slate-900 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600 dark:focus:ring-slate-300 cursor-pointer max-w-[220px] sm:max-w-xs truncate"
+                  className="neu-input h-11 min-h-0 appearance-none py-2 pl-4 pr-9 text-sm font-semibold cursor-pointer max-w-[190px] sm:max-w-xs truncate"
                 >
                   {user.membresias.map((m) => (
                     <option key={m.condominio.id} value={m.condominio.id}>
@@ -217,7 +232,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-500 dark:text-slate-400" />
+                <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-[var(--neu-text-secondary)]" />
               </div>
 
               <div className="hidden sm:flex items-center gap-2">
@@ -229,9 +244,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400">
-              Fondo Reserva: <strong className="text-slate-800 dark:text-slate-200">{condo.porcentaje_fondo_reserva}%</strong>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden md:inline text-xs text-[var(--neu-text-secondary)]">
+              Fondo Reserva:{" "}
+              <strong className="font-semibold text-[var(--neu-text-primary)]">
+                {condo.porcentaje_fondo_reserva}%
+              </strong>
             </span>
             <ThemeToggle />
           </div>
