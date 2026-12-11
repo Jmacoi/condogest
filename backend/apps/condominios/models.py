@@ -25,6 +25,7 @@ class Condominio(TimeStampedModel):
     porcentaje_fondo_reserva = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     dia_vencimiento = models.PositiveSmallIntegerField(default=5)
     activo = models.BooleanField(default=True)
+    es_demo = models.BooleanField(default=False)
 
     def __str__(self):
         return self.nombre

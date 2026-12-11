@@ -134,3 +134,46 @@ def cambiar_plan(condominio, plan_codigo: str, usuario) -> SuscripcionCondominio
         usuario, susc, "cambiar_plan", antes, {"plan": nuevo_plan.codigo, "estado": susc.estado}, condominio_id=condominio.id
     )
     return susc
+
+
+@transaction.atomic
+def activar_plan_y_limpiar_demo(condominio, plan_codigo: str, usuario) -> dict:
+    """Activa un plan real y retira atómicamente el entorno demo sin violar NoDeleteModel."""
+    if not condominio.es_demo:
+        raise ServicioError(
+            "Solo se puede ejecutar la limpieza de demostración sobre un condominio en Modo Demo."
+        )
+
+    asegurar_planes_default()
+    nuevo_plan = PlanSuscripcion.objects.filter(codigo=plan_codigo, activo=True).first()
+    if nuevo_plan is None:
+        raise ServicioError("El plan seleccionado no existe o no está disponible.")
+
+    from apps.usuarios.models import MiembroCondominio
+
+    susc = obtener_suscripcion(condominio)
+    antes = {"plan": susc.plan.codigo, "estado": susc.estado, "condominio_activo": condominio.activo}
+
+    susc.plan = nuevo_plan
+    susc.estado = SuscripcionCondominio.Estado.ACTIVA
+    susc.max_inmuebles_override = None
+    susc.save(update_fields=["plan", "estado", "max_inmuebles_override", "actualizado_en"])
+
+    condominio.activo = False
+    condominio.save(update_fields=["activo", "actualizado_en"])
+
+    MiembroCondominio.objects.filter(usuario=usuario, condominio=condominio).update(activo=False)
+
+    registrar_auditoria(
+        usuario,
+        condominio,
+        "activar_plan_limpiar_demo",
+        antes,
+        {"plan": nuevo_plan.codigo, "estado": susc.estado, "condominio_activo": False},
+        condominio_id=condominio.id,
+    )
+    return {
+        "plan": nuevo_plan,
+        "requiere_onboarding": True,
+        "demo_limpiado": True,
+    }

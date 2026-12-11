@@ -9,7 +9,13 @@ from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
 from .models import PlanSuscripcion
-from .services import asegurar_planes_default, cambiar_plan, limite_inmuebles_plan, obtener_suscripcion
+from .services import (
+    activar_plan_y_limpiar_demo,
+    asegurar_planes_default,
+    cambiar_plan,
+    limite_inmuebles_plan,
+    obtener_suscripcion,
+)
 
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
 WRITE_ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR]
@@ -92,7 +98,27 @@ class CambiarPlanView(APIView):
         )
 
 
+class ActivarPlanDemoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request):
+        codigo = (request.data.get("plan_codigo") or "").strip()
+        try:
+            res = activar_plan_y_limpiar_demo(request.condominio, codigo, request.user)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "plan": PlanSuscripcionSerializer(res["plan"]).data,
+                "requiere_onboarding": res["requiere_onboarding"],
+                "demo_limpiado": res["demo_limpiado"],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 urlpatterns = [
     path("suscripcion/actual/", SuscripcionActualView.as_view(), name="suscripcion-actual"),
     path("suscripcion/cambiar/", CambiarPlanView.as_view(), name="suscripcion-cambiar"),
+    path("suscripcion/activar-plan/", ActivarPlanDemoView.as_view(), name="suscripcion-activar-plan"),
 ]

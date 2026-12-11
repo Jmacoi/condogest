@@ -11,6 +11,7 @@ export interface CondominioResumen {
   metodo_calculo: "alicuota" | "cuota_fija" | "mixto";
   porcentaje_fondo_reserva: string;
   dia_vencimiento: number;
+  es_demo?: boolean;
 }
 
 export interface Membresia {

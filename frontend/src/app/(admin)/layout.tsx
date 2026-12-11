@@ -18,6 +18,7 @@ import {
   X,
   ChevronDown,
   Smartphone,
+  Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { cn, isAdminRole, ROL_LABELS } from "@/lib/format";
@@ -52,11 +53,55 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [user, loading, activeMembresia, router]);
 
-  if (loading || !user || !activeMembresia) {
+  if (loading || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] p-4">
         <div className="neu-surface px-6 py-4 text-sm font-medium text-[var(--neu-text-secondary)]">
           Cargando panel administrativo...
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeMembresia) {
+    const planActivado =
+      typeof window !== "undefined" ? sessionStorage.getItem("condo_onboarding_plan") : null;
+    return (
+      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[var(--neu-bg)] p-4">
+        <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+          <ThemeToggle />
+        </div>
+        <div className="neu-surface w-full max-w-lg p-6 sm:p-8 text-center space-y-5">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--neu-text-primary)]">
+              ¡Entorno Demo Limpiado!
+            </h1>
+            {planActivado && (
+              <div className="flex justify-center">
+                <Badge variant="success">Plan activado: {planActivado}</Badge>
+              </div>
+            )}
+            <p className="text-sm text-[var(--neu-text-secondary)]">
+              Los datos de prueba han sido retirados. Tu cuenta está lista para crear tu primer condominio o propiedad
+              real con datos desde cero.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                router.replace("/login");
+              }}
+              className="neu-button neu-button--danger text-sm"
+            >
+              <LogOut className="h-4 w-4" />
+              Cerrar sesión
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -255,7 +300,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-3.5 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-3.5 sm:p-6 lg:p-8">
+          {condo.es_demo && (
+            <div className="mb-5 neu-pressed flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                <Sparkles className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 text-[var(--neu-accent)]" />
+                <p className="text-xs sm:text-sm font-medium text-[var(--neu-text-primary)]">
+                  <strong className="font-semibold text-[var(--neu-accent)]">Modo Demo activo</strong> — Estás
+                  explorando con datos de prueba. Elige un plan para comenzar con tus datos reales.
+                </p>
+              </div>
+              <Link
+                href="/plan"
+                className="neu-button neu-button--primary shrink-0 min-h-10 px-4 py-1.5 text-xs"
+              >
+                Elegir Plan Real
+              </Link>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

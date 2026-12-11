@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   Lock,
@@ -10,11 +11,13 @@ import {
   CheckCircle2,
   AlertCircle,
   Ban,
+  AlertTriangle,
 } from "lucide-react";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type {
   CuentaBancariaCondominio,
+  PlanSuscripcion,
   SuscripcionActualResponse,
   TipoCuentaBancaria,
 } from "@/types/api";
@@ -33,13 +36,16 @@ const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
 };
 
 export default function PlanYSeguridadPage() {
-  const { activeMembresia } = useAuth();
+  const router = useRouter();
+  const { activeMembresia, refreshMe } = useAuth();
   const condoId = activeMembresia?.condominio.id;
+  const isDemo = Boolean(activeMembresia?.condominio.es_demo);
 
   const [data, setData] = useState<SuscripcionActualResponse | null>(null);
   const [cuentas, setCuentas] = useState<CuentaBancariaCondominio[]>([]);
   const [loading, setLoading] = useState(true);
   const [changingPlan, setChangingPlan] = useState<string | null>(null);
+  const [demoPlanToConfirm, setDemoPlanToConfirm] = useState<PlanSuscripcion | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Modal nueva cuenta bancaria cifrada
@@ -75,15 +81,39 @@ export default function PlanYSeguridadPage() {
     void loadAll();
   }, [loadAll]);
 
-  async function handleCambiarPlan(codigo: string) {
-    setChangingPlan(codigo);
+  async function handleCambiarPlan(plan: PlanSuscripcion) {
+    if (isDemo) {
+      setDemoPlanToConfirm(plan);
+      return;
+    }
+    setChangingPlan(plan.codigo);
     setFeedback(null);
     try {
-      await api.post("/suscripcion/cambiar/", { plan_codigo: codigo });
+      await api.post("/suscripcion/cambiar/", { plan_codigo: plan.codigo });
       setFeedback({ type: "success", text: "Plan del condominio actualizado correctamente." });
       await loadAll();
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cambiar de plan.") });
+    } finally {
+      setChangingPlan(null);
+    }
+  }
+
+  async function handleConfirmarActivarPlanDemo() {
+    if (!demoPlanToConfirm) return;
+    setChangingPlan(demoPlanToConfirm.codigo);
+    setFeedback(null);
+    try {
+      await api.post("/suscripcion/activar-plan/", { plan_codigo: demoPlanToConfirm.codigo });
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("condo_onboarding_plan", demoPlanToConfirm.nombre);
+      }
+      setDemoPlanToConfirm(null);
+      await refreshMe();
+      router.replace("/dashboard");
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo activar el plan.") });
+      setDemoPlanToConfirm(null);
     } finally {
       setChangingPlan(null);
     }
@@ -257,17 +287,19 @@ export default function PlanYSeguridadPage() {
                 </ul>
 
                 <Button
-                  variant={isCurrent ? "secondary" : "primary"}
+                  variant={!isDemo && isCurrent ? "secondary" : "primary"}
                   size="sm"
                   className="w-full"
-                  disabled={isCurrent || changingPlan !== null}
-                  onClick={() => handleCambiarPlan(plan.codigo)}
+                  disabled={(!isDemo && isCurrent) || changingPlan !== null}
+                  onClick={() => handleCambiarPlan(plan)}
                 >
-                  {isCurrent
+                  {!isDemo && isCurrent
                     ? "Plan Activo"
                     : changingPlan === plan.codigo
                       ? "Actualizando..."
-                      : "Seleccionar Plan"}
+                      : isDemo
+                        ? "Activar Plan Real"
+                        : "Seleccionar Plan"}
                 </Button>
               </CardContent>
             </Card>
@@ -336,6 +368,44 @@ export default function PlanYSeguridadPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Modal Confirmación Activar Plan desde Modo Demo */}
+      <Dialog
+        open={Boolean(demoPlanToConfirm)}
+        onClose={() => setDemoPlanToConfirm(null)}
+        title="Confirmar Activación de Plan Real"
+        description="Esta acción cerrará el Modo Demo y dejará tu cuenta lista para operar con datos reales."
+      >
+        <div className="space-y-4">
+          <div className="neu-pressed flex items-start gap-3 rounded-2xl p-4 text-sm text-[var(--neu-warning)]">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+            <p className="text-[var(--neu-text-primary)]">
+              Al activar el plan{" "}
+              <strong className="font-semibold text-[var(--neu-accent)]">{demoPlanToConfirm?.nombre}</strong> (
+              ${demoPlanToConfirm?.precio_mensual_base} USD/mes), todos los inmuebles, gastos, avisos y pagos de
+              prueba del <strong>Modo Demo</strong> se retirarán para dejar el sistema en blanco.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDemoPlanToConfirm(null)}
+              disabled={changingPlan !== null}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleConfirmarActivarPlanDemo}
+              disabled={changingPlan !== null}
+            >
+              {changingPlan ? "Activando..." : "Confirmar y Limpiar Demo"}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       {/* Modal Nueva Cuenta Bancaria */}
       <Dialog

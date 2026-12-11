@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, Building2, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
@@ -135,6 +136,16 @@ export default function LoginPage() {
             <div className="mt-6 flex items-center justify-center gap-2 text-xs text-[var(--neu-text-secondary)]">
               <ShieldCheck className="h-4 w-4 text-[var(--neu-accent)]" aria-hidden="true" />
               <span>Acceso seguro multi-tenant con precisión contable</span>
+            </div>
+
+            <div className="mt-4 text-center text-xs text-[var(--neu-text-secondary)]">
+              ¿Nuevo en CondoGest?{" "}
+              <Link
+                href="/registro"
+                className="font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors"
+              >
+                Crear cuenta y probar Modo Demo
+              </Link>
             </div>
           </CardContent>
         </Card>

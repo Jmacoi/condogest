@@ -4,11 +4,19 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { api, tokenStorage } from "@/lib/api";
 import type { Membresia, UsuarioMe } from "@/types/api";
 
+interface RegisterPayload {
+  email: string;
+  password: string;
+  nombre_completo: string;
+  telefono?: string;
+}
+
 interface AuthContextValue {
   user: UsuarioMe | null;
   loading: boolean;
   activeMembresia: Membresia | null;
   login: (email: string, password: string) => Promise<UsuarioMe>;
+  register: (payload: RegisterPayload) => Promise<UsuarioMe>;
   logout: () => void;
   setActiveCondominioId: (id: string) => void;
   refreshMe: () => Promise<UsuarioMe | null>;
@@ -68,6 +76,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [syncCondominio]
   );
 
+  const register = useCallback(
+    async (payload: RegisterPayload): Promise<UsuarioMe> => {
+      const res = await api.post<{ access: string; refresh: string; usuario: UsuarioMe }>(
+        "/auth/registro/",
+        payload
+      );
+      tokenStorage.setTokens(res.data.access, res.data.refresh);
+      setUser(res.data.usuario);
+      syncCondominio(res.data.usuario);
+      return res.data.usuario;
+    },
+    [syncCondominio]
+  );
+
   const logout = useCallback(() => {
     tokenStorage.clear();
     setUser(null);
@@ -90,11 +112,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       activeMembresia,
       login,
+      register,
       logout,
       setActiveCondominioId,
       refreshMe,
     }),
-    [user, loading, activeMembresia, login, logout, setActiveCondominioId, refreshMe]
+    [user, loading, activeMembresia, login, register, logout, setActiveCondominioId, refreshMe]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

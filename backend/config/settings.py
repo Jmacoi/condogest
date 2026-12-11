@@ -132,6 +132,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": os.getenv("LOGIN_RATE_LIMIT", "5/min"),
         "refresh": os.getenv("REFRESH_RATE_LIMIT", "20/min"),
+        "register": os.getenv("REGISTER_RATE_LIMIT", "5/min"),
     },
 }
 if not DEBUG:
