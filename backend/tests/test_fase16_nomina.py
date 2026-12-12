@@ -50,10 +50,11 @@ def test_nomina_cifrado_pago_bcv_gasto_y_nodelete():
     emp_id = r_emp.data["id"]
 
     # Verifica cifrado AES-256 en BD (valor crudo distinto al texto plano)
+    uid_param = emp_id.replace("-", "") if connection.vendor == "sqlite" else str(emp_id)
     with connection.cursor() as cur:
         cur.execute(
             "SELECT documento_identidad, telefono, datos_pago FROM nomina_empleado WHERE id = %s",
-            [emp_id.replace("-", "")],
+            [uid_param],
         )
         row = cur.fetchone()
     assert row is not None

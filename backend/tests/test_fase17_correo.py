@@ -67,10 +67,11 @@ def test_configuracion_correo_cifrada_switches_prueba_y_reenvio():
     assert "smtp_password_cifrada" not in r_put.data
 
     # Verifica cifrado AES-256 en BD
+    uid_param = str(condo.id).replace("-", "") if connection.vendor == "sqlite" else str(condo.id)
     with connection.cursor() as cur:
         cur.execute(
             "SELECT api_key_cifrada, smtp_password_cifrada FROM core_configuracioncorreo WHERE condominio_id = %s",
-            [str(condo.id).replace("-", "")],
+            [uid_param],
         )
         row = cur.fetchone()
     assert row is not None

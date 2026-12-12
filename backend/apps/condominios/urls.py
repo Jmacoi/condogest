@@ -9,7 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, ProtectedError, Q, Sum, Value
+from django.db.models import DecimalField, F, IntegerField, OuterRef, ProtectedError, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.urls import path
@@ -81,10 +81,16 @@ class GrupoInmuebleViewSet(viewsets.ViewSet):
     permission_classes = [IsCondominioMember]
 
     def list(self, request):
+        count_sq = (
+            Inmueble.objects.filter(grupo_id=OuterRef("pk"))
+            .values("grupo_id")
+            .annotate(c=Sum(Value(1)))
+            .values("c")[:1]
+        )
         qs = (
             GrupoInmueble.objects.filter(condominio=request.condominio)
             .select_related("padre")
-            .annotate(num_inmuebles=Count("inmuebles"))
+            .annotate(num_inmuebles=Coalesce(Subquery(count_sq, output_field=IntegerField()), Value(0)))
             .order_by("orden", "nombre")
         )
         return Response(GrupoInmuebleSerializer(qs, many=True).data)
@@ -102,13 +108,14 @@ class GrupoInmuebleViewSet(viewsets.ViewSet):
         if v.get("padre"):
             padre = get_object_or_404(GrupoInmueble.objects.filter(condominio=request.condominio), pk=v["padre"])
         try:
-            grupo = GrupoInmueble.objects.create(
-                condominio=request.condominio,
-                nombre=v["nombre"].strip(),
-                tipo=v["tipo"],
-                padre=padre,
-                orden=v["orden"],
-            )
+            with transaction.atomic():
+                grupo = GrupoInmueble.objects.create(
+                    condominio=request.condominio,
+                    nombre=v["nombre"].strip(),
+                    tipo=v["tipo"],
+                    padre=padre,
+                    orden=v["orden"],
+                )
         except IntegrityError:
             return Response({"detail": "Ya existe una categoría con ese nombre en el mismo nivel."}, status=400)
         return Response(GrupoInmuebleSerializer(grupo).data, status=status.HTTP_201_CREATED)
@@ -140,7 +147,8 @@ class GrupoInmuebleViewSet(viewsets.ViewSet):
         if "orden" in v:
             grupo.orden = v["orden"]
         try:
-            grupo.save()
+            with transaction.atomic():
+                grupo.save()
         except IntegrityError:
             return Response({"detail": "Ya existe una categoría con ese nombre en el mismo nivel."}, status=400)
         return Response(GrupoInmuebleSerializer(grupo).data)
@@ -244,16 +252,23 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Inmueble.objects.none()
+        deuda_sq = (
+            AvisoCobro.objects.filter(
+                inmueble_id=OuterRef("pk"),
+                estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL],
+            )
+            .values("inmueble_id")
+            .annotate(s=Sum(F("monto_total_base") - F("monto_pagado_base")))
+            .values("s")[:1]
+        )
         qs = (
             Inmueble.objects.filter(condominio=self.request.condominio)
             .select_related("propietario", "inquilino", "grupo__padre")
             .annotate(
                 deuda_avisos_calc=Coalesce(
-                    Sum(
-                        F("avisos__monto_total_base") - F("avisos__monto_pagado_base"),
-                        filter=Q(avisos__estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]),
-                    ),
+                    Subquery(deuda_sq, output_field=DecimalField(max_digits=14, decimal_places=2)),
                     Value(Decimal("0.00")),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
                 )
             )
             .order_by("torre_o_zona", "identificador")
@@ -399,7 +414,8 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                     val = data[field].strip() if isinstance(data[field], str) else data[field]
                     setattr(inmueble, field, val)
             try:
-                inmueble.save()
+                with transaction.atomic():
+                    inmueble.save()
             except IntegrityError:
                 return Response(
                     {"detail": "Ya existe otro inmueble con esa torre/zona e identificador en este condominio."},

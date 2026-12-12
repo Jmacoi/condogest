@@ -84,7 +84,7 @@ def registrar_pago_nomina(
 
 @transaction.atomic
 def anular_pago_nomina(pago_id, condominio, usuario, motivo: str = "") -> PagoNomina:
-    pago = PagoNomina.objects.select_for_update().select_related("gasto_asociado__periodo").get(
+    pago = PagoNomina.objects.select_for_update(of=("self",)).select_related("gasto_asociado__periodo").get(
         pk=pago_id, condominio=condominio
     )
     if pago.estado == PagoNomina.Estado.ANULADO:

@@ -3,8 +3,8 @@ from decimal import Decimal
 import uuid
 
 from django.core.files.storage import default_storage
-from django.db import IntegrityError
-from django.db.models import Count, Q, Sum, Value
+from django.db import IntegrityError, transaction
+from django.db.models import Count, DecimalField, IntegerField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.urls import path
 from django.utils import timezone
@@ -141,17 +141,35 @@ class PeriodoListCreateView(APIView):
     permission_classes = [IsCondominioMember]
 
     def get(self, request):
+        total_gastos_sq = (
+            Gasto.objects.filter(periodo_id=OuterRef("pk"), anulado=False)
+            .values("periodo_id")
+            .annotate(s=Sum("monto_base"))
+            .values("s")[:1]
+        )
+        cant_gastos_sq = (
+            Gasto.objects.filter(periodo_id=OuterRef("pk"), anulado=False)
+            .values("periodo_id")
+            .annotate(c=Count("id"))
+            .values("c")[:1]
+        )
+        cant_avisos_sq = (
+            AvisoCobro.objects.filter(periodo_id=OuterRef("pk"))
+            .exclude(estado=AvisoCobro.Estado.ANULADO)
+            .values("periodo_id")
+            .annotate(c=Count("id"))
+            .values("c")[:1]
+        )
         periodos = (
             Periodo.objects.filter(condominio=request.condominio)
             .annotate(
                 total_gastos_calc=Coalesce(
-                    Sum("gastos__monto_base", filter=Q(gastos__anulado=False)),
+                    Subquery(total_gastos_sq, output_field=DecimalField(max_digits=14, decimal_places=2)),
                     Value(Decimal("0.00")),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
                 ),
-                cantidad_gastos_calc=Count("gastos", filter=Q(gastos__anulado=False), distinct=True),
-                cantidad_avisos_calc=Count(
-                    "avisos", filter=~Q(avisos__estado=AvisoCobro.Estado.ANULADO), distinct=True
-                ),
+                cantidad_gastos_calc=Coalesce(Subquery(cant_gastos_sq, output_field=IntegerField()), Value(0)),
+                cantidad_avisos_calc=Coalesce(Subquery(cant_avisos_sq, output_field=IntegerField()), Value(0)),
             )
             .order_by("-anio", "-mes")
         )
@@ -163,11 +181,12 @@ class PeriodoListCreateView(APIView):
         ser = PeriodoCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         try:
-            periodo = Periodo.objects.create(
-                condominio=request.condominio,
-                anio=ser.validated_data["anio"],
-                mes=ser.validated_data["mes"],
-            )
+            with transaction.atomic():
+                periodo = Periodo.objects.create(
+                    condominio=request.condominio,
+                    anio=ser.validated_data["anio"],
+                    mes=ser.validated_data["mes"],
+                )
         except IntegrityError:
             return Response(
                 {"detail": "Ya existe un periodo para ese año y mes en este condominio."},

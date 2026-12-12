@@ -57,7 +57,7 @@ def aprobar_pago(pago_id, usuario_validador, notificar: bool = True):
     saldo_antes = inmueble.saldo_a_favor_base
 
     avisos = (
-        AvisoCobro.objects.select_for_update()
+        AvisoCobro.objects.select_for_update(of=("self",))
         .filter(inmueble=inmueble, estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
         .order_by("periodo__anio", "periodo__mes", "fecha_vencimiento", "numero_recibo")
     )

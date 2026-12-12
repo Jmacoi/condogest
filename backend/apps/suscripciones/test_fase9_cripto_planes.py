@@ -35,12 +35,10 @@ def test_cifrado_en_reposo_pii_y_cuentas_bancarias(admin, condo):
     # Hasher Argon2 activo
     assert u.password.startswith("argon2$")
 
+    uid_u = str(u.id).replace("-", "") if connection.vendor == "sqlite" else str(u.id)
     with connection.cursor() as cur:
-        cur.execute("SELECT telefono FROM usuarios_usuario WHERE id = %s", [str(u.id).replace("-", "")])
+        cur.execute("SELECT telefono FROM usuarios_usuario WHERE id = %s", [uid_u])
         row = cur.fetchone()
-        if row is None:
-            cur.execute("SELECT telefono FROM usuarios_usuario WHERE id = %s", [str(u.id)])
-            row = cur.fetchone()
         raw_tel = row[0]
 
     assert raw_tel.startswith(PREFIX)
@@ -65,18 +63,13 @@ def test_cifrado_en_reposo_pii_y_cuentas_bancarias(admin, condo):
     assert r.data["numero_o_dato"] == "0414-7776655"
     cuenta_id = r.data["id"]
 
+    uid_c = str(cuenta_id).replace("-", "") if connection.vendor == "sqlite" else str(cuenta_id)
     with connection.cursor() as cur:
         cur.execute(
             "SELECT numero_o_dato, titular_documento FROM condominios_cuentabancariacondominio WHERE id = %s",
-            [str(cuenta_id).replace("-", "")],
+            [uid_c],
         )
         row = cur.fetchone()
-        if row is None:
-            cur.execute(
-                "SELECT numero_o_dato, titular_documento FROM condominios_cuentabancariacondominio WHERE id = %s",
-                [str(cuenta_id)],
-            )
-            row = cur.fetchone()
         raw_num, raw_doc = row
 
     assert raw_num.startswith(PREFIX) and "7776655" not in raw_num
