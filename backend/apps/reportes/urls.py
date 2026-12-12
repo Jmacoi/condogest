@@ -12,5 +12,6 @@ urlpatterns = [
     path("gastos.xlsx", views.GastosXlsxView.as_view(), name="gastos-xlsx"),
     path("pagos.xlsx", views.PagosXlsxView.as_view(), name="pagos-xlsx"),
     path("inmuebles.xlsx", views.InmueblesXlsxView.as_view(), name="inmuebles-xlsx"),
+    path("libro-bancos.xlsx", views.LibroBancosXlsxView.as_view(), name="libro-bancos-xlsx"),
 ]
 

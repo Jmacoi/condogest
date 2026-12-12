@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 
 from apps.condominios.models import Inmueble
 from apps.core.money import q2
@@ -242,3 +243,117 @@ def inmuebles_xlsx(condominio):
         condominio=condominio,
         cols_suma_extra=["E", "F"],
     )
+
+
+def libro_bancos_xlsx(condominio):
+    from apps.finanzas.models import MovimientoCuenta, MovimientoFondoReserva
+
+    header_font = Font(bold=True, color="FFFFFF")
+    bold_font = Font(bold=True)
+
+    movs = (
+        MovimientoCuenta.objects.filter(condominio=condominio, estado=MovimientoCuenta.Estado.ACTIVO)
+        .select_related("cuenta")
+        .order_by("fecha", "creado_en")
+    )
+    filas = []
+    for m in movs:
+        signo = (
+            Decimal("-1")
+            if m.tipo in (MovimientoCuenta.Tipo.EGRESO, MovimientoCuenta.Tipo.TRANSFERENCIA_SALIDA)
+            else Decimal("1")
+        )
+        filas.append([
+            m.fecha,
+            str(m.cuenta),
+            m.get_tipo_display(),
+            m.concepto,
+            m.referencia,
+            m.moneda_original,
+            m.monto_original,
+            m.tasa_aplicada,
+            q2(m.monto_equivalente_base * signo),
+        ])
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Libro de Bancos"
+    headers = [
+        "Fecha",
+        "Cuenta",
+        "Tipo",
+        "Concepto",
+        "Referencia",
+        "Moneda",
+        "Monto original",
+        "Tasa",
+        f"Efecto ({condominio.moneda_base})",
+    ]
+    ws.append(headers)
+    for col_idx in range(1, len(headers) + 1):
+        c = ws.cell(row=1, column=col_idx)
+        c.fill = HEADER_FILL
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center")
+
+    for fila in filas:
+        ws.append([_sanitizar_celda(v) for v in fila])
+    for r in range(2, len(filas) + 2):
+        ws[f"A{r}"].number_format = "DD/MM/YYYY"
+        ws[f"G{r}"].number_format = NUM
+        ws[f"H{r}"].number_format = "0.000000"
+        ws[f"I{r}"].number_format = NUM
+
+    if filas:
+        tot_r = len(filas) + 2
+        ws[f"A{tot_r}"] = "SALDO NETO"
+        ws[f"A{tot_r}"].font = bold_font
+        ws[f"I{tot_r}"] = f"=SUM(I2:I{tot_r - 1})"
+        ws[f"I{tot_r}"].font = bold_font
+        ws[f"I{tot_r}"].number_format = NUM
+
+    for idx, w in enumerate([12, 26, 22, 34, 18, 9, 16, 12, 18], start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = w
+
+    ws2 = wb.create_sheet(title="Fondo de Reserva")
+    headers2 = ["Fecha", "Tipo", "Concepto", "Cuenta vinculada", f"Efecto ({condominio.moneda_base})"]
+    ws2.append(headers2)
+    for col_idx in range(1, len(headers2) + 1):
+        c = ws2.cell(row=1, column=col_idx)
+        c.fill = HEADER_FILL
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center")
+
+    f_movs = (
+        MovimientoFondoReserva.objects.filter(condominio=condominio, estado=MovimientoFondoReserva.Estado.ACTIVO)
+        .select_related("cuenta")
+        .order_by("fecha", "creado_en")
+    )
+    f_filas = []
+    for fm in f_movs:
+        signo = Decimal("-1") if fm.tipo == MovimientoFondoReserva.Tipo.RETIRO else Decimal("1")
+        f_filas.append([
+            fm.fecha,
+            fm.get_tipo_display(),
+            fm.concepto,
+            str(fm.cuenta) if fm.cuenta_id else "—",
+            q2(fm.monto_base * signo),
+        ])
+    for fila in f_filas:
+        ws2.append([_sanitizar_celda(v) for v in fila])
+    for r in range(2, len(f_filas) + 2):
+        ws2[f"A{r}"].number_format = "DD/MM/YYYY"
+        ws2[f"E{r}"].number_format = NUM
+    if f_filas:
+        tot_r = len(f_filas) + 2
+        ws2[f"A{tot_r}"] = "SALDO FONDO"
+        ws2[f"A{tot_r}"].font = bold_font
+        ws2[f"E{tot_r}"] = f"=SUM(E2:E{tot_r - 1})"
+        ws2[f"E{tot_r}"].font = bold_font
+        ws2[f"E{tot_r}"].number_format = NUM
+    for idx, w in enumerate([12, 14, 38, 26, 20], start=1):
+        ws2.column_dimensions[get_column_letter(idx)].width = w
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

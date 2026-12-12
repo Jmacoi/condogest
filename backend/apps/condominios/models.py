@@ -170,6 +170,9 @@ class CuentaBancariaCondominio(TenantModel):
         ZELLE = "zelle", "Zelle (USD)"
         USDT = "usdt", "USDT (Cripto)"
         TRANSFERENCIA_EUR = "transferencia_eur", "Transferencia (EUR)"
+        EFECTIVO_USD = "efectivo_usd", "Caja Chica / Efectivo (USD)"
+        EFECTIVO_EUR = "efectivo_eur", "Caja Chica / Efectivo (EUR)"
+        EFECTIVO_VES = "efectivo_ves", "Caja Chica / Efectivo (Bs.)"
 
     banco_o_plataforma = models.CharField(max_length=80)
     tipo = models.CharField(max_length=25, choices=TipoCuenta.choices)

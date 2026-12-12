@@ -216,8 +216,9 @@ class AprobarPagoView(APIView):
 
     def post(self, request, pk):
         pago = get_object_or_404(Pago.objects.filter(condominio=request.condominio), pk=pk)
+        cuenta_id = (request.data.get("cuenta_id") or "").strip() or None
         try:
-            pago = aprobar_pago(pago.id, request.user)
+            pago = aprobar_pago(pago.id, request.user, cuenta_id=cuenta_id)
         except ServicioError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(PagoSerializer(pago).data)

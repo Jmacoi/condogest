@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
@@ -102,4 +103,89 @@ class PreferenciaDashboard(TimeStampedModel):
             models.UniqueConstraint(
                 fields=["usuario", "condominio"], name="uniq_pref_dashboard_usuario_condo"
             )
+        ]
+
+
+class MovimientoCuenta(NoDeleteModel, TenantModel):
+    class Tipo(models.TextChoices):
+        INGRESO = "ingreso", "Ingreso"
+        EGRESO = "egreso", "Egreso"
+        TRANSFERENCIA_ENTRADA = "transferencia_entrada", "Transferencia (Entrada)"
+        TRANSFERENCIA_SALIDA = "transferencia_salida", "Transferencia (Salida)"
+        AJUSTE = "ajuste", "Ajuste"
+
+    class MonedaOriginal(models.TextChoices):
+        VES = "VES", "VES"
+        USD = "USD", "USD"
+        EUR = "EUR", "EUR"
+
+    class Estado(models.TextChoices):
+        ACTIVO = "activo", "Activo"
+        ANULADO = "anulado", "Anulado"
+
+    cuenta = models.ForeignKey(
+        "condominios.CuentaBancariaCondominio",
+        on_delete=models.PROTECT,
+        related_name="movimientos",
+    )
+    tipo = models.CharField(max_length=25, choices=Tipo.choices)
+    moneda_original = models.CharField(max_length=3, choices=MonedaOriginal.choices)
+    monto_original = models.DecimalField(max_digits=14, decimal_places=2)
+    tasa_aplicada = models.DecimalField(max_digits=12, decimal_places=6, default=Decimal("1.000000"))
+    monto_equivalente_base = models.DecimalField(max_digits=12, decimal_places=2)
+    fecha = models.DateField()
+    concepto = models.CharField(max_length=255)
+    referencia = models.CharField(max_length=80, blank=True, default="")
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ACTIVO)
+    motivo_anulacion = models.CharField(max_length=255, blank=True, default="")
+    pago = models.ForeignKey(
+        "pagos.Pago", null=True, blank=True, on_delete=models.PROTECT, related_name="movimientos_cuenta"
+    )
+    gasto = models.ForeignKey(
+        Gasto, null=True, blank=True, on_delete=models.PROTECT, related_name="movimientos_cuenta"
+    )
+    pago_nomina = models.ForeignKey(
+        "nomina.PagoNomina", null=True, blank=True, on_delete=models.PROTECT, related_name="movimientos_cuenta"
+    )
+    movimiento_par = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-fecha", "-creado_en"]
+        indexes = [
+            models.Index(fields=["condominio", "cuenta", "estado", "fecha"]),
+        ]
+
+
+class MovimientoFondoReserva(NoDeleteModel, TenantModel):
+    class Tipo(models.TextChoices):
+        APORTE = "aporte", "Aporte"
+        RETIRO = "retiro", "Retiro"
+
+    class Estado(models.TextChoices):
+        ACTIVO = "activo", "Activo"
+        ANULADO = "anulado", "Anulado"
+
+    tipo = models.CharField(max_length=12, choices=Tipo.choices)
+    monto_base = models.DecimalField(max_digits=12, decimal_places=2)
+    fecha = models.DateField()
+    concepto = models.CharField(max_length=255)
+    comprobante_url = models.URLField(max_length=1000, null=True, blank=True)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ACTIVO)
+    motivo_anulacion = models.CharField(max_length=255, blank=True, default="")
+    cuenta = models.ForeignKey(
+        "condominios.CuentaBancariaCondominio",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="movimientos_fondo_reserva",
+    )
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-fecha", "-creado_en"]
+        indexes = [
+            models.Index(fields=["condominio", "estado", "fecha"]),
         ]

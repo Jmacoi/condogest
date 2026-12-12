@@ -46,7 +46,7 @@ def _validar_permiso(pago, usuario):
 
 
 @transaction.atomic
-def aprobar_pago(pago_id, usuario_validador, notificar: bool = True):
+def aprobar_pago(pago_id, usuario_validador, notificar: bool = True, cuenta_id=None):
     pago = Pago.objects.select_for_update().get(pk=pago_id)
     if pago.estado != Pago.Estado.POR_VALIDAR:
         raise ServicioError(f"El pago está en estado '{pago.estado}' y no puede aprobarse.")
@@ -105,6 +105,32 @@ def aprobar_pago(pago_id, usuario_validador, notificar: bool = True):
     pago.estado = Pago.Estado.APROBADO
     pago.validado_por = usuario_validador
     pago.save(update_fields=["estado", "validado_por", "actualizado_en"])
+
+    # Fase 21: Integración automática con Libro de Bancos (si se indicó cuenta bancaria destino)
+    if cuenta_id:
+        from apps.condominios.models import CuentaBancariaCondominio
+        from apps.finanzas.models import MovimientoCuenta
+
+        cuenta = CuentaBancariaCondominio.objects.select_for_update().filter(
+            condominio_id=pago.condominio_id, pk=cuenta_id
+        ).first()
+        if cuenta is None:
+            raise ServicioError("La cuenta bancaria seleccionada no pertenece a este condominio.")
+        MovimientoCuenta.objects.create(
+            condominio_id=pago.condominio_id,
+            cuenta=cuenta,
+            tipo=MovimientoCuenta.Tipo.INGRESO,
+            moneda_original=pago.moneda_original,
+            monto_original=pago.monto_original,
+            tasa_aplicada=pago.tasa_aplicada,
+            monto_equivalente_base=pago.monto_equivalente_base,
+            fecha=pago.fecha_pago,
+            concepto=f"Pago aprobado - {inmueble}",
+            referencia=pago.referencia or "",
+            pago=pago,
+            registrado_por=usuario_validador,
+        )
+
     registrar_auditoria(
         usuario_validador, pago, "aprobar", {"estado": "por_validar", "saldo_a_favor_base": saldo_antes},
         {

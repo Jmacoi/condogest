@@ -552,3 +552,75 @@ export interface AuditLogResponse {
   acciones_disponibles: string[];
   results: AuditLogItem[];
 }
+
+export interface CuentaTesoreriaResumen {
+  id: string;
+  banco_o_plataforma: string;
+  tipo: string;
+  tipo_label: string;
+  moneda_cuenta: MonedaOriginal;
+  titular: string;
+  activa: boolean;
+  saldo_base: string;
+  saldo_original: string;
+  ingresos_base: string;
+  egresos_base: string;
+}
+
+export interface TesoreriaResumen {
+  moneda_base: MonedaBase;
+  total_cuentas_base: string;
+  total_ingresos_base: string;
+  total_egresos_base: string;
+  fondo_reserva: {
+    saldo_base: string;
+    aportes_base: string;
+    retiros_base: string;
+  };
+  cuentas: CuentaTesoreriaResumen[];
+}
+
+export type TipoMovimientoCuenta =
+  | "ingreso"
+  | "egreso"
+  | "transferencia_entrada"
+  | "transferencia_salida"
+  | "ajuste";
+
+export interface MovimientoCuenta {
+  id: string;
+  cuenta: string;
+  cuenta_label: string;
+  tipo: TipoMovimientoCuenta;
+  tipo_label: string;
+  moneda_original: MonedaOriginal;
+  monto_original: string;
+  tasa_aplicada: string;
+  monto_equivalente_base: string;
+  fecha: string;
+  concepto: string;
+  referencia: string;
+  estado: "activo" | "anulado";
+  motivo_anulacion: string;
+  pago: string | null;
+  gasto: string | null;
+  pago_nomina: string | null;
+  movimiento_par: string | null;
+  registrado_por_nombre: string;
+  creado_en: string;
+}
+
+export interface MovimientoFondoReserva {
+  id: string;
+  tipo: "aporte" | "retiro";
+  monto_base: string;
+  fecha: string;
+  concepto: string;
+  comprobante_url: string | null;
+  estado: "activo" | "anulado";
+  motivo_anulacion: string;
+  cuenta: string | null;
+  cuenta_label: string | null;
+  registrado_por_nombre: string;
+  creado_en: string;
+}

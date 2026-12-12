@@ -256,6 +256,7 @@ class GastoCreateSerializer(serializers.Serializer):
     tipo_reparto = serializers.ChoiceField(choices=Gasto.Reparto.choices)
     inmueble = serializers.UUIDField(required=False, allow_null=True)
     grupo_objetivo = serializers.UUIDField(required=False, allow_null=True)
+    cuenta_id = serializers.UUIDField(required=False, allow_null=True)
     archivo_factura_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
 
 
@@ -282,6 +283,8 @@ class GastoListCreateView(APIView):
             data["inmueble"] = None
         if data.get("grupo_objetivo") == "":
             data["grupo_objetivo"] = None
+        if data.get("cuenta_id") == "":
+            data["cuenta_id"] = None
         ser = GastoCreateSerializer(data=data)
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
@@ -311,18 +314,44 @@ class GastoListCreateView(APIView):
                 return Response({"detail": "El archivo de factura supera 10 MB."}, status=400)
             factura_url = _guardar_archivo(request, archivo, "facturas")
 
-        gasto = Gasto.objects.create(
-            condominio=request.condominio,
-            periodo=periodo,
-            categoria=v["categoria"].strip(),
-            descripcion=v["descripcion"].strip(),
-            proveedor=v["proveedor"].strip(),
-            monto_base=v["monto_base"],
-            tipo_reparto=v["tipo_reparto"],
-            inmueble=inmueble,
-            grupo_objetivo=grupo_objetivo,
-            archivo_factura_url=factura_url,
-        )
+        cuenta_obj = None
+        if v.get("cuenta_id"):
+            from apps.condominios.models import CuentaBancariaCondominio
+
+            cuenta_obj = get_object_or_404(
+                CuentaBancariaCondominio.objects.filter(condominio=request.condominio),
+                pk=v["cuenta_id"],
+            )
+
+        with transaction.atomic():
+            gasto = Gasto.objects.create(
+                condominio=request.condominio,
+                periodo=periodo,
+                categoria=v["categoria"].strip(),
+                descripcion=v["descripcion"].strip(),
+                proveedor=v["proveedor"].strip(),
+                monto_base=v["monto_base"],
+                tipo_reparto=v["tipo_reparto"],
+                inmueble=inmueble,
+                grupo_objetivo=grupo_objetivo,
+                archivo_factura_url=factura_url,
+            )
+            if cuenta_obj is not None:
+                from apps.finanzas.models import MovimientoCuenta
+
+                MovimientoCuenta.objects.create(
+                    condominio=request.condominio,
+                    cuenta=cuenta_obj,
+                    tipo=MovimientoCuenta.Tipo.EGRESO,
+                    moneda_original=request.condominio.moneda_base,
+                    monto_original=gasto.monto_base,
+                    tasa_aplicada=Decimal("1.000000"),
+                    monto_equivalente_base=gasto.monto_base,
+                    fecha=timezone.localdate(),
+                    concepto=f"Gasto: {gasto.categoria}" + (f" ({gasto.proveedor})" if gasto.proveedor else ""),
+                    gasto=gasto,
+                    registrado_por=request.user,
+                )
         return Response(GastoSerializer(gasto).data, status=status.HTTP_201_CREATED)
 
 
