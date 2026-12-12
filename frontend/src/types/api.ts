@@ -488,6 +488,9 @@ export interface SolicitudAccesoResidente {
   usuario_telefono: string;
   inmueble: string;
   inmueble_label: string;
+  propietario_actual_nombre?: string;
+  propietario_actual_email?: string;
+  inquilino_actual_email?: string;
   rol_solicitado: "propietario" | "inquilino";
   estado: "pendiente" | "aprobada" | "rechazada";
   motivo_rechazo: string;
@@ -506,6 +509,7 @@ export interface UnirseInfoResponse {
     label: string;
     torre_o_zona: string;
     identificador: string;
+    propietario_activo?: boolean;
   }>;
 }
 

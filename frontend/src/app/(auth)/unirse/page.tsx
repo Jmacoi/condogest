@@ -250,6 +250,7 @@ function UnirseContent() {
                             info.inmuebles.map((inm) => (
                               <option key={inm.id} value={inm.id}>
                                 {inm.label}
+                                {inm.propietario_activo ? " (Propietario ya activo)" : ""}
                               </option>
                             ))
                           )}
@@ -268,6 +269,15 @@ function UnirseContent() {
                       </Select>
                     </div>
                   </div>
+
+                  {info.inmuebles.find((i) => i.id === inmuebleId)?.propietario_activo &&
+                    rolSolicitado === "propietario" && (
+                      <div className="neu-pressed rounded-2xl px-4 py-3 text-xs text-[var(--neu-warning)]">
+                        Esta vivienda ya tiene un propietario activo. Si eres inquilino selecciona{" "}
+                        <strong>Inquilino</strong>; si eres el nuevo propietario, tu solicitud quedará pendiente de
+                        revisión por la administración.
+                      </div>
+                    )}
 
                   <div>
                     <Label htmlFor="u-nombre">Nombre completo *</Label>

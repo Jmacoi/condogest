@@ -1074,44 +1074,81 @@ export default function InmueblesPage() {
             No hay solicitudes pendientes por revisar.
           </div>
         ) : (
-          <div className="divide-y divide-[var(--neu-shadow-dark)]/25 max-h-96 overflow-y-auto pr-2">
-            {solicitudes.map((sol) => (
-              <div key={sol.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold text-[var(--neu-text-primary)]">{sol.usuario_nombre || sol.usuario_email}</p>
-                    <Badge variant="default">{sol.rol_solicitado}</Badge>
+          <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
+            {solicitudes.map((sol) => {
+              const reemplazaPropietario =
+                sol.rol_solicitado === "propietario" &&
+                Boolean(sol.propietario_actual_email) &&
+                sol.propietario_actual_email?.toLowerCase() !== sol.usuario_email.toLowerCase();
+              return (
+                <div key={sol.id} className="neu-pressed rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-[var(--neu-accent)]">{sol.inmueble_label}</p>
+                      <Badge variant="default">Solicita: {sol.rol_solicitado}</Badge>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={resolvingId === sol.id}
+                        onClick={() => handleResolverSolicitud(sol.id, "aprobar")}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Aprobar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={resolvingId === sol.id}
+                        onClick={() => handleResolverSolicitud(sol.id, "rechazar")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Rechazar
+                      </Button>
+                    </div>
                   </div>
-                  <p className="text-xs text-[var(--neu-text-secondary)] truncate">
-                    {sol.usuario_email}
-                    {sol.usuario_telefono ? ` • ${sol.usuario_telefono}` : ""}
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-[var(--neu-accent)]">
-                    Inmueble solicitado: {sol.inmueble_label}
-                  </p>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
+                    <div className="rounded-xl bg-[var(--neu-bg)]/60 p-2.5">
+                      <p className="font-semibold uppercase tracking-wider text-[10px] text-[var(--neu-text-secondary)]">
+                        Registrado en sistema (Excel)
+                      </p>
+                      {sol.propietario_actual_email ? (
+                        <>
+                          <p className="mt-0.5 font-semibold text-[var(--neu-text-primary)] truncate">
+                            {sol.propietario_actual_nombre || "Propietario precargado"}
+                          </p>
+                          <p className="text-[var(--neu-text-secondary)] truncate">{sol.propietario_actual_email}</p>
+                        </>
+                      ) : (
+                        <p className="mt-0.5 italic text-[var(--neu-text-secondary)]">Sin propietario asignado</p>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl bg-[var(--neu-bg)]/60 p-2.5">
+                      <p className="font-semibold uppercase tracking-wider text-[10px] text-[var(--neu-text-secondary)]">
+                        Solicitante nuevo
+                      </p>
+                      <p className="mt-0.5 font-semibold text-[var(--neu-text-primary)] truncate">
+                        {sol.usuario_nombre || sol.usuario_email}
+                      </p>
+                      <p className="text-[var(--neu-text-secondary)] truncate">
+                        {sol.usuario_email}
+                        {sol.usuario_telefono ? ` • ${sol.usuario_telefono}` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  {reemplazaPropietario && (
+                    <p className="text-[11px] font-medium text-[var(--neu-warning)]">
+                      Al aprobar se actualizará el correo del propietario de esta vivienda (las alícuotas, avisos y
+                      deudas del inmueble se mantienen intactos).
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={resolvingId === sol.id}
-                    onClick={() => handleResolverSolicitud(sol.id, "aprobar")}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    Aprobar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={resolvingId === sol.id}
-                    onClick={() => handleResolverSolicitud(sol.id, "rechazar")}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Rechazar
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Dialog>

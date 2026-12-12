@@ -761,6 +761,9 @@ class SolicitudAccesoResidenteSerializer(serializers.ModelSerializer):
     usuario_nombre = serializers.CharField(source="usuario.nombre_completo", read_only=True)
     usuario_telefono = serializers.CharField(source="usuario.telefono", read_only=True)
     inmueble_label = serializers.SerializerMethodField()
+    propietario_actual_nombre = serializers.SerializerMethodField()
+    propietario_actual_email = serializers.SerializerMethodField()
+    inquilino_actual_email = serializers.SerializerMethodField()
     revisado_por_nombre = serializers.SerializerMethodField()
 
     class Meta:
@@ -773,6 +776,9 @@ class SolicitudAccesoResidenteSerializer(serializers.ModelSerializer):
             "usuario_telefono",
             "inmueble",
             "inmueble_label",
+            "propietario_actual_nombre",
+            "propietario_actual_email",
+            "inquilino_actual_email",
             "rol_solicitado",
             "estado",
             "motivo_rechazo",
@@ -784,6 +790,15 @@ class SolicitudAccesoResidenteSerializer(serializers.ModelSerializer):
     def get_inmueble_label(self, obj) -> str:
         return str(obj.inmueble)
 
+    def get_propietario_actual_nombre(self, obj) -> str:
+        return obj.inmueble.propietario.nombre_completo if obj.inmueble.propietario_id else ""
+
+    def get_propietario_actual_email(self, obj) -> str:
+        return obj.inmueble.propietario.email if obj.inmueble.propietario_id else ""
+
+    def get_inquilino_actual_email(self, obj) -> str:
+        return obj.inmueble.inquilino.email if obj.inmueble.inquilino_id else ""
+
     def get_revisado_por_nombre(self, obj) -> str | None:
         return obj.revisado_por.nombre_completo if obj.revisado_por_id else None
 
@@ -794,7 +809,7 @@ class SolicitudAccesoListView(APIView):
     def get(self, request):
         qs = (
             SolicitudAccesoResidente.objects.filter(condominio=request.condominio)
-            .select_related("usuario", "inmueble", "revisado_por")
+            .select_related("usuario", "inmueble__propietario", "inmueble__inquilino", "revisado_por")
             .order_by("-creado_en")
         )
         estado_q = (request.query_params.get("estado") or "").strip()

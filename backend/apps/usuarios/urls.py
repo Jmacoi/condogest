@@ -250,8 +250,8 @@ class UnirseCondominioView(APIView):
             return err
         inmuebles = (
             Inmueble.objects.filter(condominio=condo)
+            .select_related("propietario")
             .order_by("torre_o_zona", "identificador")
-            .only("id", "torre_o_zona", "identificador")
         )
         return Response(
             {
@@ -265,6 +265,9 @@ class UnirseCondominioView(APIView):
                         "label": str(inm),
                         "torre_o_zona": inm.torre_o_zona,
                         "identificador": inm.identificador,
+                        "propietario_activo": bool(
+                            inm.propietario_id and inm.propietario.has_usable_password()
+                        ),
                     }
                     for inm in inmuebles
                 ],
