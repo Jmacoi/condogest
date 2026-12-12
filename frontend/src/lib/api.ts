@@ -86,20 +86,29 @@ api.interceptors.response.use(
 
 export function extractErrorMessage(err: unknown, fallback = "Ocurrió un error inesperado."): string {
   if (axios.isAxiosError(err)) {
-    const data = err.response?.data as Record<string, unknown> | undefined;
-    if (!data) return err.message || fallback;
-    if (typeof data.detail === "string") return data.detail;
-    if (Array.isArray(data.errores) && data.errores.length > 0) {
-      return data.errores.map(String).join(" • ");
+    const raw = err.response?.data as unknown;
+    if (!raw) return err.message || fallback;
+    if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.startsWith("<")) return fallback;
+      return trimmed.slice(0, 220);
     }
-    if (Array.isArray(data) && data.length > 0) {
-      return data.map(String).join(" • ");
+    if (Array.isArray(raw) && raw.length > 0) {
+      const joined = raw.map(String).join(" • ").trim();
+      if (joined) return joined;
     }
-    const firstKey = Object.keys(data)[0];
-    if (firstKey) {
-      const val = data[firstKey];
-      if (Array.isArray(val) && val.length > 0) return `${firstKey}: ${String(val[0])}`;
-      if (typeof val === "string") return val;
+    if (typeof raw === "object") {
+      const data = raw as Record<string, unknown>;
+      if (typeof data.detail === "string" && data.detail.trim()) return data.detail.trim();
+      if (Array.isArray(data.errores) && data.errores.length > 0) {
+        return data.errores.map(String).join(" • ");
+      }
+      const firstKey = Object.keys(data)[0];
+      if (firstKey) {
+        const val = data[firstKey];
+        if (Array.isArray(val) && val.length > 0) return `${firstKey}: ${String(val[0])}`;
+        if (typeof val === "string" && val.trim()) return val.trim();
+      }
     }
   }
   return fallback;

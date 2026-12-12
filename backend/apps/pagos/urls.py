@@ -1,16 +1,16 @@
 from decimal import Decimal
+import logging
 import math
 import time
 import uuid
 
 from django.conf import settings
 from django.core.cache import cache
-from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.urls import path
 from rest_framework import serializers, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -25,6 +25,7 @@ from apps.usuarios.permissions import IsCondominioMember
 from .models import Pago
 from .services import aprobar_pago, rechazar_pago, reportar_pago
 
+logger = logging.getLogger(__name__)
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
 MAX_IMG_BYTES = 10 * 1024 * 1024
 
@@ -155,7 +156,21 @@ class PagoListCreateView(APIView):
         if archivo is not None:
             if archivo.size > MAX_IMG_BYTES:
                 return Response({"detail": "El comprobante supera 10 MB."}, status=400)
-            comprobante_url = _guardar_comprobante(request, archivo)
+            try:
+                comprobante_url = _guardar_comprobante(request, archivo)
+            except ValidationError:
+                raise
+            except Exception:
+                logger.exception("Error subiendo comprobante de pago al almacenamiento")
+                return Response(
+                    {
+                        "detail": (
+                            "No se pudo guardar la imagen del comprobante en el almacenamiento. "
+                            "Intenta de nuevo o repórtalo sin adjunto."
+                        )
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
 
         try:
             with transaction.atomic():
