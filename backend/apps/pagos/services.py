@@ -46,7 +46,7 @@ def _validar_permiso(pago, usuario):
 
 
 @transaction.atomic
-def aprobar_pago(pago_id, usuario_validador):
+def aprobar_pago(pago_id, usuario_validador, notificar: bool = True):
     pago = Pago.objects.select_for_update().get(pk=pago_id)
     if pago.estado != Pago.Estado.POR_VALIDAR:
         raise ServicioError(f"El pago está en estado '{pago.estado}' y no puede aprobarse.")
@@ -78,19 +78,36 @@ def aprobar_pago(pago_id, usuario_validador):
         restante -= monto
         aplicados.append({"aviso": aviso.numero_recibo, "monto": monto})
 
+    deuda_inicial_aplicada = Decimal("0.00")
+    inm_update_fields = []
+    if restante > 0 and (inmueble.deuda_inicial_base or Decimal("0.00")) > 0:
+        deuda_inicial_aplicada = min(inmueble.deuda_inicial_base, restante)
+        inmueble.deuda_inicial_base = q2(inmueble.deuda_inicial_base - deuda_inicial_aplicada)
+        restante = q2(restante - deuda_inicial_aplicada)
+        inm_update_fields.append("deuda_inicial_base")
+
     if restante > 0:
-        inmueble.saldo_a_favor_base += restante
-        inmueble.save(update_fields=["saldo_a_favor_base", "actualizado_en"])
+        inmueble.saldo_a_favor_base = q2(inmueble.saldo_a_favor_base + restante)
+        inm_update_fields.append("saldo_a_favor_base")
+
+    if inm_update_fields:
+        inmueble.save(update_fields=[*inm_update_fields, "actualizado_en"])
 
     pago.estado = Pago.Estado.APROBADO
     pago.validado_por = usuario_validador
     pago.save(update_fields=["estado", "validado_por", "actualizado_en"])
     registrar_auditoria(
         usuario_validador, pago, "aprobar", {"estado": "por_validar", "saldo_a_favor_base": saldo_antes},
-        {"estado": "aprobado", "aplicaciones": aplicados, "excedente_a_saldo": restante,
-         "saldo_a_favor_base": inmueble.saldo_a_favor_base},
+        {
+            "estado": "aprobado",
+            "aplicaciones": aplicados,
+            "deuda_inicial_aplicada": deuda_inicial_aplicada,
+            "excedente_a_saldo": restante,
+            "saldo_a_favor_base": inmueble.saldo_a_favor_base,
+        },
     )
-    encolar_tarea(notificar_pago_aprobado_task, str(pago.id))
+    if notificar:
+        encolar_tarea(notificar_pago_aprobado_task, str(pago.id))
     return pago
 
 

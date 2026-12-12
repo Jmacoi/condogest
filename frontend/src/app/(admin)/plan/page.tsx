@@ -16,6 +16,7 @@ import {
   Mail,
   Send,
 } from "lucide-react";
+import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type {
@@ -31,6 +32,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
   pago_movil: "Pago Móvil (Bs.)",
@@ -79,6 +81,9 @@ export default function PlanYSeguridadPage() {
   // Modal nueva cuenta bancaria cifrada
   const [cuentaOpen, setCuentaOpen] = useState(false);
   const [savingCuenta, setSavingCuenta] = useState(false);
+  const [cuentaModalError, setCuentaModalError] = useState<string | null>(null);
+  const [deactivatingCuenta, setDeactivatingCuenta] = useState<CuentaBancariaCondominio | null>(null);
+  const [deactivatingLoading, setDeactivatingLoading] = useState(false);
   const [cuentaForm, setCuentaForm] = useState({
     banco_o_plataforma: "",
     tipo: "pago_movil" as TipoCuentaBancaria,
@@ -88,15 +93,16 @@ export default function PlanYSeguridadPage() {
     nota_interna: "",
   });
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const [sRes, cRes, mailRes] = await Promise.all([
-        api.get<SuscripcionActualResponse>("/suscripcion/actual/"),
-        api.get<CuentaBancariaCondominio[]>("/cuentas-bancarias/"),
-        api.get<ConfiguracionCorreo>("/correo/configuracion/"),
+        api.get<SuscripcionActualResponse>("/suscripcion/actual/", { signal }),
+        api.get<CuentaBancariaCondominio[]>("/cuentas-bancarias/", { signal }),
+        api.get<ConfiguracionCorreo>("/correo/configuracion/", { signal }),
       ]);
+      if (signal?.aborted) return;
       setData(sRes.data);
       setCuentas(cRes.data);
       const mc = mailRes.data;
@@ -118,9 +124,10 @@ export default function PlanYSeguridadPage() {
         adjuntar_pdf: mc.adjuntar_pdf,
       });
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar la información del plan.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId]);
 
@@ -131,7 +138,10 @@ export default function PlanYSeguridadPage() {
   }, [user?.email, testEmail]);
 
   useEffect(() => {
-    void loadAll();
+    const controller = new AbortController();
+    setFeedback(null);
+    void loadAll(controller.signal);
+    return () => controller.abort();
   }, [loadAll]);
 
   async function handleCambiarPlan(plan: PlanSuscripcion) {
@@ -182,6 +192,7 @@ export default function PlanYSeguridadPage() {
   async function handleCrearCuenta(e: React.FormEvent) {
     e.preventDefault();
     setSavingCuenta(true);
+    setCuentaModalError(null);
     setFeedback(null);
     try {
       await api.post("/cuentas-bancarias/", cuentaForm);
@@ -197,20 +208,26 @@ export default function PlanYSeguridadPage() {
       setFeedback({ type: "success", text: "Cuenta receptora registrada y cifrada en base de datos." });
       await loadAll();
     } catch (err) {
-      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo guardar la cuenta bancaria.") });
+      setCuentaModalError(extractErrorMessage(err, "No se pudo guardar la cuenta bancaria."));
     } finally {
       setSavingCuenta(false);
     }
   }
 
-  async function handleDesactivarCuenta(id: string) {
+  async function handleConfirmDesactivarCuenta() {
+    if (!deactivatingCuenta) return;
+    setDeactivatingLoading(true);
     setFeedback(null);
     try {
-      await api.post(`/cuentas-bancarias/${id}/desactivar/`);
+      await api.post(`/cuentas-bancarias/${deactivatingCuenta.id}/desactivar/`);
+      setDeactivatingCuenta(null);
       setFeedback({ type: "success", text: "Cuenta bancaria desactivada." });
       await loadAll();
     } catch (err) {
+      setDeactivatingCuenta(null);
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo desactivar la cuenta.") });
+    } finally {
+      setDeactivatingLoading(false);
     }
   }
 
@@ -265,12 +282,28 @@ export default function PlanYSeguridadPage() {
     }
   }
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <div className="space-y-5">
         <div className="h-9 w-64 animate-pulse rounded-2xl neu-pressed" />
         <div className="h-44 animate-pulse rounded-[22px] neu-surface" />
       </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Card>
+        <CardContent className="p-6 space-y-4">
+          <div className="neu-pressed flex items-center gap-3 rounded-2xl p-4 text-sm font-medium text-[var(--neu-danger)]">
+            <AlertCircle className="h-5 w-5 shrink-0" />
+            <span>{feedback?.text || "No se pudo cargar la información del plan."}</span>
+          </div>
+          <Button variant="primary" size="sm" onClick={() => void loadAll()}>
+            Reintentar
+          </Button>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -727,7 +760,7 @@ export default function PlanYSeguridadPage() {
                     <Button
                       size="sm"
                       variant="destructive"
-                      onClick={() => handleDesactivarCuenta(c.id)}
+                      onClick={() => setDeactivatingCuenta(c)}
                     >
                       <Ban className="h-3.5 w-3.5" />
                       Desactivar
@@ -797,6 +830,12 @@ export default function PlanYSeguridadPage() {
         description="Los datos sensibles se cifran automáticamente antes de guardarse en PostgreSQL."
       >
         <form onSubmit={handleCrearCuenta} className="space-y-4">
+          {cuentaModalError && (
+            <div role="alert" className="neu-pressed flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{cuentaModalError}</span>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="cb-banco">Banco o Plataforma *</Label>
@@ -877,6 +916,17 @@ export default function PlanYSeguridadPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deactivatingCuenta)}
+        onClose={() => setDeactivatingCuenta(null)}
+        onConfirm={handleConfirmDesactivarCuenta}
+        title="Desactivar Cuenta Bancaria"
+        description={`¿Deseas desactivar la cuenta "${deactivatingCuenta?.banco_o_plataforma ?? ""}"? Dejará de mostrarse a los residentes como opción de pago.`}
+        confirmLabel="Desactivar Cuenta"
+        variant="destructive"
+        loading={deactivatingLoading}
+      />
     </div>
   );
 }

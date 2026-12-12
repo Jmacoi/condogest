@@ -49,6 +49,8 @@ function UnirseContent() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [otpRequiredMessage, setOtpRequiredMessage] = useState<string | null>(null);
+  const [codigoOtp, setCodigoOtp] = useState("");
 
   const cargarCondominio = useCallback(async (code: string) => {
     const clean = code.trim().toUpperCase();
@@ -95,7 +97,7 @@ function UnirseContent() {
     setSubmitting(true);
     try {
       const res = await api.post<{
-        estado: "aprobado" | "pendiente";
+        estado: "aprobado" | "pendiente" | "verificacion_requerida";
         detail: string;
         access?: string;
         refresh?: string;
@@ -107,7 +109,15 @@ function UnirseContent() {
         email: email.trim(),
         telefono: telefono.trim(),
         password,
+        ...(otpRequiredMessage && codigoOtp.trim() ? { codigo_otp: codigoOtp.trim() } : {}),
       });
+
+      if (res.data.estado === "verificacion_requerida") {
+        setOtpRequiredMessage(
+          res.data.detail || "Enviamos un código de 6 dígitos a tu correo para confirmar que eres el titular."
+        );
+        return;
+      }
 
       if (res.data.estado === "aprobado" && res.data.access && res.data.refresh && res.data.usuario) {
         tokenStorage.setTokens(res.data.access, res.data.refresh);
@@ -347,7 +357,8 @@ function UnirseContent() {
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
                         aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
+                        aria-pressed={showPassword}
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-2xl text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)]"
                       >
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
@@ -367,26 +378,50 @@ function UnirseContent() {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Repite tu contraseña"
-                        className="pl-11 pr-11"
+                        className="pl-11 pr-12"
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirm((v) => !v)}
                         aria-label={showConfirm ? "Ocultar contraseña" : "Ver contraseña"}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
+                        aria-pressed={showConfirm}
+                        className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-2xl text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)]"
                       >
                         {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
                   </div>
 
+                  {otpRequiredMessage && (
+                    <div className="neu-pressed rounded-2xl p-4 space-y-2.5">
+                      <p className="text-xs font-medium text-[var(--neu-accent)]">{otpRequiredMessage}</p>
+                      <div>
+                        <Label htmlFor="u-otp">Código de verificación de 6 dígitos *</Label>
+                        <Input
+                          id="u-otp"
+                          required
+                          maxLength={6}
+                          inputMode="numeric"
+                          value={codigoOtp}
+                          onChange={(e) => setCodigoOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          placeholder="000000"
+                          className="font-mono tracking-[0.35em] text-center"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <Button
                     type="submit"
                     variant="primary"
                     className="w-full"
-                    disabled={submitting || info.inmuebles.length === 0}
+                    disabled={submitting || info.inmuebles.length === 0 || (Boolean(otpRequiredMessage) && codigoOtp.length !== 6)}
                   >
-                    {submitting ? "Procesando..." : "Crear Cuenta de Residente"}
+                    {submitting
+                      ? "Procesando..."
+                      : otpRequiredMessage
+                        ? "Confirmar Código y Activar Cuenta"
+                        : "Crear Cuenta de Residente"}
                     {!submitting && <ArrowRight className="h-4 w-4" />}
                   </Button>
                 </form>

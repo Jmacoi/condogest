@@ -44,6 +44,17 @@ def convertir_moneda(monto, moneda_origen, moneda_destino, fecha):
     return q2(Decimal(monto) * factor_conversion(moneda_origen, moneda_destino, fecha))
 
 
+def calcular_deuda_inmueble(inmueble) -> Decimal:
+    """Deuda total oficial del inmueble: avisos pendientes/parciales + deuda_inicial_base."""
+    avisos = inmueble.avisos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
+    deuda_avisos = sum((a.monto_total_base - a.monto_pagado_base for a in avisos), Decimal("0.00"))
+    return q2(deuda_avisos + (inmueble.deuda_inicial_base or Decimal("0.00")))
+
+
+def es_inmueble_moroso(inmueble) -> bool:
+    return bool(inmueble.moroso_manual or calcular_deuda_inmueble(inmueble) > Decimal("0.00"))
+
+
 # ------------------------------------------------------------- Avisos ------
 def _fecha_vencimiento(periodo, dia):
     ultimo = calendar.monthrange(periodo.anio, periodo.mes)[1]
@@ -96,7 +107,7 @@ def _aportes_gasto(gasto, inmuebles):
 
 
 @transaction.atomic
-def generar_avisos_periodo(periodo_id, usuario):
+def generar_avisos_periodo(periodo_id, usuario, notificar: bool = True):
     periodo = Periodo.objects.select_for_update().select_related("condominio").get(pk=periodo_id)
     condominio = periodo.condominio
     if periodo.estado != Periodo.Estado.BORRADOR:
@@ -171,7 +182,8 @@ def generar_avisos_periodo(periodo_id, usuario):
         usuario, periodo, "emitir_avisos", {"estado": "borrador"},
         {"estado": "emitido", "avisos": len(avisos), "total_base": sum(a.monto_total_base for a in avisos)},
     )
-    encolar_tarea(notificar_avisos_periodo_task, str(periodo.id))
+    if notificar:
+        encolar_tarea(notificar_avisos_periodo_task, str(periodo.id))
     return avisos
 
 

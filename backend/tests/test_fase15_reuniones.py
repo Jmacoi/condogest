@@ -57,9 +57,10 @@ def test_reuniones_convocatoria_correo_y_confirmacion():
     reunion_id = r_create.data["id"]
     assert r_create.data["notificada_en"] is not None
 
-    # Correo enviado solo a los miembros de condo1 (NO a ajeno de condo2)
-    assert len(mail.outbox) == 1
-    destinatarios = set(mail.outbox[0].to)
+    # Correo enviado individualmente solo a los miembros de condo1 (sin exponer correos entre vecinos ni a condo2)
+    assert len(mail.outbox) == 3
+    assert all(len(m.to) == 1 for m in mail.outbox)
+    destinatarios = {m.to[0] for m in mail.outbox}
     assert {"reu_admin@ejemplo.ve", "reu_v1@ejemplo.ve", "reu_v2@ejemplo.ve"} == destinatarios
     assert "reu_ajeno@ejemplo.ve" not in destinatarios
 

@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError
 from apps.suscripciones.services import verificar_cupo_inmuebles
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import MiembroCondominio, Rol, Usuario
 
 from .models import Inmueble
 
@@ -123,6 +123,11 @@ def importar_inmuebles(condominio, archivo, usuario):
                 propietario = Usuario(email=r["email"], nombre_completo=r["nombre"])
                 propietario.set_unusable_password()
                 propietario.save()
+            MiembroCondominio.objects.get_or_create(
+                usuario=propietario,
+                condominio=condominio,
+                defaults={"rol": Rol.PROPIETARIO, "activo": True},
+            )
             inmueble = Inmueble.objects.create(
                 condominio=condominio, torre_o_zona=r["torre"], identificador=r["ident"],
                 tipo_unidad=r["tipo_unidad"], piso_o_nivel=r["piso_o_nivel"],

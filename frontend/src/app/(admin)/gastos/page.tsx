@@ -11,6 +11,7 @@ import {
   AlertCircle,
   ExternalLink,
 } from "lucide-react";
+import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, formatMonthYear } from "@/lib/format";
@@ -20,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 const REPARTO_LABELS: Record<Gasto["tipo_reparto"], string> = {
   alicuota: "Por Alícuota",
@@ -62,16 +64,20 @@ export default function GastosPeriodosPage() {
     grupo_objetivo: "",
   });
   const [facturaFile, setFacturaFile] = useState<File | null>(null);
+  const [confirmEmitOpen, setConfirmEmitOpen] = useState(false);
+  const [anularGastoId, setAnularGastoId] = useState<string | null>(null);
+  const [anulandoGasto, setAnulandoGasto] = useState(false);
 
-  const loadBase = useCallback(async () => {
+  const loadBase = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const [pRes, iRes, gRes] = await Promise.all([
-        api.get<Periodo[]>("/periodos/"),
-        api.get<Inmueble[]>("/inmuebles/"),
-        api.get<GrupoInmueble[]>("/grupos-inmuebles/"),
+        api.get<Periodo[]>("/periodos/", { signal }),
+        api.get<Inmueble[]>("/inmuebles/", { signal }),
+        api.get<GrupoInmueble[]>("/grupos-inmuebles/", { signal }),
       ]);
+      if (signal?.aborted) return;
       setPeriodos(pRes.data);
       setInmuebles(iRes.data);
       setGrupos(gRes.data);
@@ -79,31 +85,40 @@ export default function GastosPeriodosPage() {
         pRes.data.some((p) => p.id === prev) ? prev : (pRes.data[0]?.id ?? "")
       );
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los periodos.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId]);
 
-  const loadGastos = useCallback(async (periodoId: string) => {
+  const loadGastos = useCallback(async (periodoId: string, signal?: AbortSignal) => {
     if (!periodoId) {
       setGastos([]);
       return;
     }
     try {
-      const res = await api.get<Gasto[]>(`/gastos/?periodo=${periodoId}`);
-      setGastos(res.data);
+      const res = await api.get<Gasto[]>(`/gastos/?periodo=${periodoId}`, { signal });
+      if (!signal?.aborted) setGastos(res.data);
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los gastos.") });
     }
   }, []);
 
   useEffect(() => {
-    void loadBase();
+    const controller = new AbortController();
+    setSelectedPeriodoId("");
+    setGastos([]);
+    setFeedback(null);
+    void loadBase(controller.signal);
+    return () => controller.abort();
   }, [loadBase]);
 
   useEffect(() => {
-    void loadGastos(selectedPeriodoId);
+    const controller = new AbortController();
+    void loadGastos(selectedPeriodoId, controller.signal);
+    return () => controller.abort();
   }, [selectedPeriodoId, loadGastos]);
 
   const selectedPeriodo = useMemo(
@@ -173,14 +188,20 @@ export default function GastosPeriodosPage() {
     }
   }
 
-  async function handleAnularGasto(gastoId: string) {
+  async function handleConfirmAnularGasto(motivo: string) {
+    if (!anularGastoId) return;
+    setAnulandoGasto(true);
     setFeedback(null);
     try {
-      await api.post(`/gastos/${gastoId}/anular/`, { motivo: "Anulado desde panel administrativo" });
+      await api.post(`/gastos/${anularGastoId}/anular/`, { motivo: motivo || "Anulado desde panel administrativo" });
+      setAnularGastoId(null);
       setFeedback({ type: "success", text: "Gasto anulado y registrado en auditoría." });
       await Promise.all([loadBase(), loadGastos(selectedPeriodoId)]);
     } catch (err) {
+      setAnularGastoId(null);
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo anular el gasto.") });
+    } finally {
+      setAnulandoGasto(false);
     }
   }
 
@@ -192,6 +213,7 @@ export default function GastosPeriodosPage() {
       const res = await api.post<{ avisos_creados: number; total_emitido_base: string }>(
         `/periodos/${selectedPeriodo.id}/emitir/`
       );
+      setConfirmEmitOpen(false);
       setFeedback({
         type: "success",
         text: `Periodo emitido: se generaron ${res.data.avisos_creados} avisos por un total de ${formatMoney(res.data.total_emitido_base, base)}.`,
@@ -310,7 +332,7 @@ export default function GastosPeriodosPage() {
                 </Button>
                 <Button
                   variant="primary"
-                  onClick={handleEmitirAvisos}
+                  onClick={() => setConfirmEmitOpen(true)}
                   disabled={emitting || activos.length === 0}
                 >
                   <Send className="h-4 w-4" />
@@ -399,7 +421,7 @@ export default function GastosPeriodosPage() {
                             <Button
                               variant="destructive"
                               size="sm"
-                              onClick={() => handleAnularGasto(g.id)}
+                              onClick={() => setAnularGastoId(g.id)}
                             >
                               <Ban className="h-3.5 w-3.5" />
                               Anular
@@ -589,6 +611,31 @@ export default function GastosPeriodosPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmEmitOpen}
+        onClose={() => setConfirmEmitOpen(false)}
+        onConfirm={handleEmitirAvisos}
+        title="Confirmar Emisión de Avisos"
+        description={`Se cerrará el borrador del periodo ${selectedPeriodo ? formatMonthYear(selectedPeriodo.mes, selectedPeriodo.anio) : ""}, se generarán los avisos de cobro y se enviarán las notificaciones configuradas. Esta acción es irreversible.`}
+        confirmLabel="Emitir Avisos"
+        variant="primary"
+        loading={emitting}
+      />
+
+      <ConfirmDialog
+        open={Boolean(anularGastoId)}
+        onClose={() => setAnularGastoId(null)}
+        onConfirm={handleConfirmAnularGasto}
+        title="Anular Gasto"
+        description="El gasto quedará marcado como anulado en el registro contable y quedará trazado en auditoría."
+        confirmLabel="Confirmar Anulación"
+        variant="destructive"
+        loading={anulandoGasto}
+        requireReason
+        reasonLabel="Motivo de anulación"
+        reasonPlaceholder="Ej. Factura duplicada o monto corregido..."
+      />
     </div>
   );
 }

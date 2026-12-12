@@ -1,6 +1,11 @@
+import hashlib
+import hmac
 import logging
+import secrets
+from html import escape
 
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.urls import path
@@ -12,10 +17,11 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.condominios.models import Condominio, Inmueble
 from apps.core.money import ServicioError
+from apps.core.notificaciones import _wrap_html, enviar_correo_condominio
 
 from .demo import crear_entorno_demo
 from .models import MiembroCondominio, Rol, SolicitudAccesoResidente, Usuario
-from .throttles import RegisterRateThrottle
+from .throttles import RegisterRateThrottle, UnirseGetRateThrottle
 from .verificacion import (
     enviar_codigo_verificacion,
     segundos_cooldown_restantes,
@@ -202,6 +208,7 @@ class UnirseResidenteSerializer(serializers.Serializer):
         choices=SolicitudAccesoResidente.RolSolicitado.choices,
         default=SolicitudAccesoResidente.RolSolicitado.PROPIETARIO,
     )
+    codigo_otp = serializers.CharField(required=False, allow_blank=True, default="", max_length=6)
 
     def validate_email(self, value: str) -> str:
         return value.strip().lower()
@@ -220,6 +227,14 @@ class UnirseResidenteSerializer(serializers.Serializer):
         return value
 
 
+def _unirse_otp_key(condo_id, inmueble_id, email: str) -> str:
+    return f"unirse_claim_otp:{condo_id}:{inmueble_id}:{email.lower()}"
+
+
+def _hash_unirse_otp(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
 class UnirseCondominioView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -227,7 +242,7 @@ class UnirseCondominioView(APIView):
     def get_throttles(self):
         if self.request.method == "POST":
             return [RegisterRateThrottle()]
-        return []
+        return [UnirseGetRateThrottle()]
 
     def _buscar_condo(self, codigo: str):
         code = (codigo or "").strip().upper()
@@ -296,6 +311,14 @@ class UnirseCondominioView(APIView):
 
         email = v["email"]
         existing_user = Usuario.objects.filter(email__iexact=email).first()
+        coincide_propietario = (
+            inmueble.propietario_id is not None and inmueble.propietario.email.lower() == email
+        )
+        coincide_inquilino = (
+            inmueble.inquilino_id is not None and inmueble.inquilino.email.lower() == email
+        )
+
+        # B2: Si la cuenta ya existe con contraseña activa, exigir su contraseña actual
         if existing_user is not None and existing_user.has_usable_password():
             if not existing_user.check_password(v["password"]):
                 return Response(
@@ -307,6 +330,82 @@ class UnirseCondominioView(APIView):
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+        # B2: Si la cuenta existe SIN contraseña (precargada en Excel), nunca permitir fijarle clave sin verificar OTP
+        if existing_user is not None and not existing_user.has_usable_password():
+            if not (coincide_propietario or coincide_inquilino):
+                # Nunca tocar cuentas precargadas que no correspondan a este inmueble/condominio
+                return Response(
+                    {
+                        "detail": (
+                            "Este correo ya está prerregistrado en otro inmueble o condominio. "
+                            "Selecciona tu unidad asignada o contacta a la administración."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            codigo_otp = (v.get("codigo_otp") or "").strip()
+            otp_key = _unirse_otp_key(condo.id, inmueble.id, email)
+            if not codigo_otp:
+                codigo = f"{secrets.randbelow(1_000_000):06d}"
+                cache.set(otp_key, {"hash": _hash_unirse_otp(codigo), "intentos": 0}, timeout=900)
+                asunto = f"[{condo.nombre}] Código de verificación para activar tu cuenta"
+                texto = (
+                    f"Hola {v['nombre_completo']},\n\n"
+                    f"Para confirmar que eres el titular de {inmueble} en {condo.nombre}, "
+                    f"ingresa el siguiente código de 6 dígitos:\n\n{codigo}\n\n"
+                    "Este código vence en 15 minutos.\n"
+                )
+                cuerpo = (
+                    f"<p>Hola <strong>{escape(v['nombre_completo'])}</strong>,</p>"
+                    f"<p>Para activar tu cuenta en <strong>{escape(condo.nombre)}</strong> "
+                    f"({escape(str(inmueble))}), ingresa este código de verificación:</p>"
+                    "<div style='margin:16px 0;padding:16px;text-align:center;background:#ecfdf5;"
+                    "border-radius:12px;font-size:28px;font-weight:800;letter-spacing:8px;color:#047857;'>"
+                    f"{codigo}</div>"
+                    "<p style='font-size:12px;color:#64748b;'>Vence en 15 minutos.</p>"
+                )
+                try:
+                    enviar_correo_condominio(
+                        condo,
+                        [email],
+                        asunto,
+                        texto,
+                        _wrap_html("Verifica tu Correo", condo.nombre, cuerpo),
+                    )
+                except Exception:
+                    logger.exception("Error enviando OTP de activación en /unirse para %s", email)
+                    return Response(
+                        {"detail": "No se pudo enviar el código de verificación a tu correo. Intenta más tarde."},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    )
+                return Response(
+                    {
+                        "estado": "verificacion_requerida",
+                        "detail": f"Enviamos un código de 6 dígitos a {email} para confirmar tu identidad y activar tu cuenta.",
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
+            stored = cache.get(otp_key)
+            if not stored:
+                return Response(
+                    {"detail": "El código de verificación ha expirado. Solicita uno nuevo."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not hmac.compare_digest(stored["hash"], _hash_unirse_otp(codigo_otp)):
+                intentos = int(stored.get("intentos", 0)) + 1
+                if intentos >= 5:
+                    cache.delete(otp_key)
+                    return Response(
+                        {"detail": "Demasiados intentos fallidos. Vuelve a enviar el formulario para recibir un nuevo código."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                stored["intentos"] = intentos
+                cache.set(otp_key, stored, timeout=900)
+                return Response({"detail": "Código de verificación incorrecto."}, status=status.HTTP_400_BAD_REQUEST)
+            cache.delete(otp_key)
 
         with transaction.atomic():
             if existing_user is None:
@@ -322,7 +421,8 @@ class UnirseCondominioView(APIView):
                 changed = []
                 if not user.has_usable_password():
                     user.set_password(v["password"])
-                    changed.append("password")
+                    user.email_verificado = True
+                    changed.extend(["password", "email_verificado"])
                 if not user.nombre_completo or user.nombre_completo == user.email:
                     user.nombre_completo = v["nombre_completo"]
                     changed.append("nombre_completo")
@@ -331,13 +431,6 @@ class UnirseCondominioView(APIView):
                     changed.append("telefono")
                 if changed:
                     user.save(update_fields=changed)
-
-            coincide_propietario = (
-                inmueble.propietario_id is not None and inmueble.propietario.email.lower() == email
-            )
-            coincide_inquilino = (
-                inmueble.inquilino_id is not None and inmueble.inquilino.email.lower() == email
-            )
 
             if coincide_propietario or coincide_inquilino:
                 rol_auto = Rol.PROPIETARIO if coincide_propietario else Rol.INQUILINO

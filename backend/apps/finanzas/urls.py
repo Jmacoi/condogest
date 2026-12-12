@@ -4,7 +4,8 @@ import uuid
 
 from django.core.files.storage import default_storage
 from django.db import IntegrityError
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.urls import path
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -15,9 +16,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.condominios.models import GrupoInmueble, Inmueble
+from apps.condominios.models import CuentaBancariaCondominio, GrupoInmueble, Inmueble
 from apps.core.models import ConfiguracionCorreo, HistorialNotificacion, PoliticaCobranza
 from apps.core.money import ServicioError, q2
+from apps.core.uploads import validar_y_guardar_archivo
 from apps.core.notificaciones import (
     ejecutar_cobranza_condominio,
     enviar_correo_prueba,
@@ -68,12 +70,7 @@ def _tasas_snapshot(fecha=None):
 
 
 def _guardar_archivo(request, archivo, carpeta):
-    ext = ""
-    if "." in archivo.name:
-        ext = "." + archivo.name.rsplit(".", 1)[1].lower()[:10]
-    nombre = f"{carpeta}/{uuid.uuid4().hex}{ext}"
-    ruta = default_storage.save(nombre, archivo)
-    return request.build_absolute_uri(default_storage.url(ruta))
+    return validar_y_guardar_archivo(request, archivo, carpeta)
 
 
 # -------------------------------------------------------------- Tasas ------
@@ -118,13 +115,20 @@ class PeriodoSerializer(serializers.ModelSerializer):
         ]
 
     def get_total_gastos_base(self, obj):
-        total = obj.gastos.filter(anulado=False).aggregate(s=Sum("monto_base"))["s"] or Decimal("0.00")
+        if hasattr(obj, "total_gastos_calc"):
+            total = obj.total_gastos_calc or Decimal("0.00")
+        else:
+            total = obj.gastos.filter(anulado=False).aggregate(s=Sum("monto_base"))["s"] or Decimal("0.00")
         return f"{q2(total):.2f}"
 
     def get_cantidad_gastos(self, obj):
+        if hasattr(obj, "cantidad_gastos_calc"):
+            return int(obj.cantidad_gastos_calc or 0)
         return obj.gastos.filter(anulado=False).count()
 
     def get_cantidad_avisos(self, obj):
+        if hasattr(obj, "cantidad_avisos_calc"):
+            return int(obj.cantidad_avisos_calc or 0)
         return obj.avisos.exclude(estado=AvisoCobro.Estado.ANULADO).count()
 
 
@@ -137,7 +141,20 @@ class PeriodoListCreateView(APIView):
     permission_classes = [IsCondominioMember]
 
     def get(self, request):
-        periodos = Periodo.objects.filter(condominio=request.condominio).order_by("-anio", "-mes")
+        periodos = (
+            Periodo.objects.filter(condominio=request.condominio)
+            .annotate(
+                total_gastos_calc=Coalesce(
+                    Sum("gastos__monto_base", filter=Q(gastos__anulado=False)),
+                    Value(Decimal("0.00")),
+                ),
+                cantidad_gastos_calc=Count("gastos", filter=Q(gastos__anulado=False), distinct=True),
+                cantidad_avisos_calc=Count(
+                    "avisos", filter=~Q(avisos__estado=AvisoCobro.Estado.ANULADO), distinct=True
+                ),
+            )
+            .order_by("-anio", "-mes")
+        )
         return Response(PeriodoSerializer(periodos, many=True).data)
 
     def post(self, request):
@@ -377,9 +394,13 @@ class DashboardAdminView(APIView):
         )
         facturado_total = q2(totales["facturado"] or Decimal("0"))
         pagado_total = q2(totales["pagado"] or Decimal("0"))
-        deuda_total = q2(facturado_total - pagado_total)
+        deuda_inicial_total = q2(
+            Inmueble.objects.filter(condominio=condo).aggregate(s=Sum("deuda_inicial_base"))["s"] or Decimal("0")
+        )
+        deuda_total = q2((facturado_total - pagado_total) + deuda_inicial_total)
+        base_denominador = q2(facturado_total + deuda_inicial_total)
         morosidad_pct = (
-            q2((deuda_total / facturado_total) * Decimal("100")) if facturado_total > 0 else Decimal("0.00")
+            q2((deuda_total / base_denominador) * Decimal("100")) if base_denominador > 0 else Decimal("0.00")
         )
 
         recaudacion_mes = q2(
@@ -393,31 +414,40 @@ class DashboardAdminView(APIView):
         )
         pagos_por_validar = Pago.objects.filter(condominio=condo, estado=Pago.Estado.POR_VALIDAR).count()
 
-        inmuebles = list(Inmueble.objects.filter(condominio=condo))
+        total_inmuebles = Inmueble.objects.filter(condominio=condo).count()
         con_deuda_ids = set(
             avisos_activos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]).values_list(
                 "inmueble_id", flat=True
             )
         )
-        total_inmuebles = len(inmuebles)
-        inmuebles_morosos = len(con_deuda_ids)
-        inmuebles_solventes = total_inmuebles - inmuebles_morosos
+        manuales_ids = set(
+            Inmueble.objects.filter(condominio=condo)
+            .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
+            .values_list("id", flat=True)
+        )
+        inmuebles_morosos = len(con_deuda_ids | manuales_ids)
+        inmuebles_solventes = max(total_inmuebles - inmuebles_morosos, 0)
 
-        # Serie mensual de últimos 6 periodos emitidos/cerrados para gráfico
+        # Serie mensual de últimos 6 periodos emitidos/cerrados en 1 sola consulta SQL
         periodos = list(
             Periodo.objects.filter(condominio=condo)
             .exclude(estado=Periodo.Estado.BORRADOR)
             .order_by("-anio", "-mes")[:6]
         )
         periodos.reverse()
+        periodo_ids = [p.id for p in periodos]
+        aggs_por_periodo = {
+            row["periodo_id"]: row
+            for row in AvisoCobro.objects.filter(periodo_id__in=periodo_ids)
+            .exclude(estado=AvisoCobro.Estado.ANULADO)
+            .values("periodo_id")
+            .annotate(facturado=Sum("monto_total_base"), recaudado=Sum("monto_pagado_base"))
+        }
         serie_mensual = []
         for p in periodos:
-            agg = AvisoCobro.objects.filter(periodo=p).exclude(estado=AvisoCobro.Estado.ANULADO).aggregate(
-                facturado=Sum("monto_total_base"),
-                recaudado=Sum("monto_pagado_base"),
-            )
-            f = q2(agg["facturado"] or Decimal("0"))
-            r = q2(agg["recaudado"] or Decimal("0"))
+            agg = aggs_por_periodo.get(p.id, {})
+            f = q2(agg.get("facturado") or Decimal("0"))
+            r = q2(agg.get("recaudado") or Decimal("0"))
             serie_mensual.append(
                 {
                     "periodo": f"{p.mes:02d}/{p.anio}",
@@ -466,13 +496,19 @@ class ResidenteResumenView(APIView):
             .order_by("-periodo__anio", "-periodo__mes")
         )
 
-        deuda_por_inmueble = {i.id: Decimal("0.00") for i in inmuebles}
+        deuda_por_inmueble = {i.id: q2(i.deuda_inicial_base or Decimal("0.00")) for i in inmuebles}
         for a in avisos:
             if a.estado in (AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL):
-                deuda_por_inmueble[a.inmueble_id] += a.monto_total_base - a.monto_pagado_base
+                deuda_por_inmueble[a.inmueble_id] = q2(
+                    deuda_por_inmueble[a.inmueble_id] + (a.monto_total_base - a.monto_pagado_base)
+                )
 
         deuda_total = q2(sum(deuda_por_inmueble.values(), Decimal("0.00")))
         saldo_a_favor_total = q2(sum((i.saldo_a_favor_base for i in inmuebles), Decimal("0.00")))
+
+        cuentas_activas = CuentaBancariaCondominio.objects.filter(condominio=condo, activa=True).order_by(
+            "banco_o_plataforma"
+        )
 
         base = condo.moneda_base
         otra = "EUR" if base == "USD" else "USD"
@@ -510,9 +546,20 @@ class ResidenteResumenView(APIView):
                         "alicuota": f"{i.alicuota}",
                         "saldo_a_favor_base": f"{q2(i.saldo_a_favor_base):.2f}",
                         "deuda_base": f"{q2(deuda_por_inmueble[i.id]):.2f}",
-                        "solvente": deuda_por_inmueble[i.id] <= 0,
+                        "solvente": (deuda_por_inmueble[i.id] <= 0) and not i.moroso_manual,
                     }
                     for i in inmuebles
+                ],
+                "cuentas_bancarias": [
+                    {
+                        "id": str(c.id),
+                        "banco_o_plataforma": c.banco_o_plataforma,
+                        "tipo": c.tipo,
+                        "titular": c.titular,
+                        "titular_documento": c.titular_documento,
+                        "numero_o_dato": c.numero_o_dato,
+                    }
+                    for c in cuentas_activas
                 ],
                 "avisos": AvisoCobroSerializer(avisos, many=True).data,
                 "pagos": [
@@ -723,9 +770,11 @@ class ProbarCorreoView(APIView):
             return Response({"detail": "Indica un correo electrónico de destino."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             enviados = enviar_correo_prueba(request.condominio, destino)
-        except Exception as exc:
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception:
             return Response(
-                {"detail": f"Error enviando correo de prueba: {exc}"},
+                {"detail": "No se pudo entregar el correo de prueba. Verifica credenciales, puerto y remitente."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response({"detail": f"Correo de prueba enviado a {destino}.", "enviados": enviados})

@@ -23,18 +23,18 @@ DEMO_RESIDENTES = [
 
 
 def _asegurar_tasas_demo(hoy):
-    TasaCambio.objects.get_or_create(
-        fecha=hoy,
-        moneda=TasaCambio.Moneda.USD,
-        fuente="BCV",
-        defaults={"tasa_ves": Decimal("52.4800")},
-    )
-    TasaCambio.objects.get_or_create(
-        fecha=hoy,
-        moneda=TasaCambio.Moneda.EUR,
-        fuente="BCV",
-        defaults={"tasa_ves": Decimal("56.8200")},
-    )
+    """Solo crea tasas semilla si la BD aún no tiene ninguna tasa BCV previa, evitando pisar tasas reales."""
+    for moneda, valor_default in (
+        (TasaCambio.Moneda.USD, Decimal("52.4800")),
+        (TasaCambio.Moneda.EUR, Decimal("56.8200")),
+    ):
+        if not TasaCambio.objects.filter(moneda=moneda, fuente="BCV", fecha__lte=hoy).exists():
+            TasaCambio.objects.get_or_create(
+                fecha=hoy,
+                moneda=moneda,
+                fuente="BCV",
+                defaults={"tasa_ves": valor_default},
+            )
 
 
 def _asegurar_residentes_demo() -> list[Usuario]:
@@ -138,7 +138,7 @@ def crear_entorno_demo(usuario: Usuario) -> Condominio:
         tipo_reparto=Gasto.Reparto.ALICUOTA,
     )
 
-    generar_avisos_periodo(periodo.id, usuario)
+    generar_avisos_periodo(periodo.id, usuario, notificar=False)
 
     # 1 pago aprobado (Apto 2-A solvente) y 1 pago pendiente de conciliación (Apto 3-C)
     pago_aprobado = reportar_pago(
@@ -150,7 +150,7 @@ def crear_entorno_demo(usuario: Usuario) -> Condominio:
         monto_original=Decimal("330.00"),
         referencia=f"DEMO-AP-{uuid.uuid4().hex[:6].upper()}",
     )
-    aprobar_pago(pago_aprobado.id, usuario)
+    aprobar_pago(pago_aprobado.id, usuario, notificar=False)
 
     reportar_pago(
         inmueble=inmuebles[2],

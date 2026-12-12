@@ -12,6 +12,7 @@ import {
   Plus,
   Users,
 } from "lucide-react";
+import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -34,6 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 
 export default function NominaPage() {
@@ -75,29 +77,38 @@ export default function NominaPage() {
     periodo_id: "",
   });
 
-  const loadAll = useCallback(async () => {
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [anularPagoId, setAnularPagoId] = useState<string | null>(null);
+  const [anulandoPago, setAnulandoPago] = useState(false);
+
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const [eRes, pRes, perRes, tRes] = await Promise.all([
-        api.get<Empleado[]>("/nomina/empleados/"),
-        api.get<PagoNomina[]>("/nomina/pagos/"),
-        api.get<Periodo[]>("/periodos/"),
-        api.get<TasasSnapshot>("/tasas/hoy/"),
+        api.get<Empleado[]>("/nomina/empleados/", { signal }),
+        api.get<PagoNomina[]>("/nomina/pagos/", { signal }),
+        api.get<Periodo[]>("/periodos/", { signal }),
+        api.get<TasasSnapshot>("/tasas/hoy/", { signal }),
       ]);
+      if (signal?.aborted) return;
       setEmpleados(eRes.data);
       setPagos(pRes.data);
       setPeriodos(perRes.data.filter((p) => p.estado === "borrador"));
       setTasas(tRes.data);
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar la nómina.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId]);
 
   useEffect(() => {
-    void loadAll();
+    const controller = new AbortController();
+    setFeedback(null);
+    void loadAll(controller.signal);
+    return () => controller.abort();
   }, [loadAll]);
 
   const monedaOriginal = METODO_MONEDA[pagoForm.metodo];
@@ -186,14 +197,32 @@ export default function NominaPage() {
     }
   }
 
-  async function handleAnularPago(pagoId: string) {
+  async function handleDescargarRecibo(pagoId: string) {
+    setDownloadingId(pagoId);
     setFeedback(null);
     try {
-      await api.post(`/nomina/pagos/${pagoId}/anular/`, { motivo: "Anulado desde Nómina" });
+      await downloadProtectedFile(`/nomina/pagos/${pagoId}/recibo/`, `recibo-nomina-${pagoId}.pdf`);
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo descargar el recibo PDF de nómina.") });
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  async function handleConfirmAnularPago(motivo: string) {
+    if (!anularPagoId) return;
+    setAnulandoPago(true);
+    setFeedback(null);
+    try {
+      await api.post(`/nomina/pagos/${anularPagoId}/anular/`, { motivo: motivo || "Anulado desde Nómina" });
+      setAnularPagoId(null);
       setFeedback({ type: "success", text: "Pago de nómina anulado y registrado en auditoría." });
       await loadAll();
     } catch (err) {
+      setAnularPagoId(null);
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo anular el pago.") });
+    } finally {
+      setAnulandoPago(false);
     }
   }
 
@@ -386,17 +415,13 @@ export default function NominaPage() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() =>
-                                    downloadProtectedFile(
-                                      `/nomina/pagos/${p.id}/recibo/`,
-                                      `recibo-nomina-${p.id}.pdf`
-                                    )
-                                  }
+                                  disabled={downloadingId === p.id}
+                                  onClick={() => handleDescargarRecibo(p.id)}
                                 >
                                   <Download className="h-3.5 w-3.5" />
-                                  PDF
+                                  {downloadingId === p.id ? "..." : "PDF"}
                                 </Button>
-                                <Button size="sm" variant="destructive" onClick={() => handleAnularPago(p.id)}>
+                                <Button size="sm" variant="destructive" onClick={() => setAnularPagoId(p.id)}>
                                   <Ban className="h-3.5 w-3.5" />
                                   Anular
                                 </Button>
@@ -654,6 +679,20 @@ export default function NominaPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(anularPagoId)}
+        onClose={() => setAnularPagoId(null)}
+        onConfirm={handleConfirmAnularPago}
+        title="Anular Pago de Nómina"
+        description="El pago quedará anulado de forma auditable (si generó un gasto en periodo borrador, también se anulará)."
+        confirmLabel="Confirmar Anulación"
+        variant="destructive"
+        loading={anulandoPago}
+        requireReason
+        reasonLabel="Motivo de anulación"
+        reasonPlaceholder="Ej. Monto incorrecto o referencia duplicada..."
+      />
     </div>
   );
 }

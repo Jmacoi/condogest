@@ -10,6 +10,7 @@ import {
   Download,
   AlertCircle,
 } from "lucide-react";
+import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, METODO_LABELS } from "@/lib/format";
@@ -32,32 +33,50 @@ export default function ConciliacionPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
+  const [downloadingRecibo, setDownloadingRecibo] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Modal rechazo
   const [rejectOpen, setRejectOpen] = useState(false);
   const [motivoRechazo, setMotivoRechazo] = useState("");
 
-  const loadPagos = useCallback(async () => {
+  const loadPagos = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const url = filtro === "todos" ? "/pagos/" : `/pagos/?estado=${filtro}`;
-      const res = await api.get<Pago[]>(url);
+      const res = await api.get<Pago[]>(url, { signal });
+      if (signal?.aborted) return;
       setPagos(res.data);
       setSelectedId((prev) =>
         res.data.some((p) => p.id === prev) ? prev : (res.data[0]?.id ?? null)
       );
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los pagos.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId, filtro]);
 
   useEffect(() => {
-    void loadPagos();
+    const controller = new AbortController();
+    setFeedback(null);
+    void loadPagos(controller.signal);
+    return () => controller.abort();
   }, [loadPagos]);
+
+  async function handleDescargarRecibo(pagoId: string) {
+    setDownloadingRecibo(true);
+    setFeedback(null);
+    try {
+      await downloadProtectedFile(`/reportes/pagos/${pagoId}/recibo/`, `recibo-${pagoId}.pdf`);
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo descargar el recibo PDF.") });
+    } finally {
+      setDownloadingRecibo(false);
+    }
+  }
 
   const selected = useMemo(
     () => pagos.find((p) => p.id === selectedId) ?? null,
@@ -364,12 +383,11 @@ export default function ConciliacionPage() {
                   {selected.estado === "aprobado" && (
                     <Button
                       variant="outline"
-                      onClick={() =>
-                        downloadProtectedFile(`/reportes/pagos/${selected.id}/recibo/`, `recibo-${selected.id}.pdf`)
-                      }
+                      disabled={downloadingRecibo}
+                      onClick={() => handleDescargarRecibo(selected.id)}
                     >
                       <Download className="h-4 w-4" />
-                      Descargar Recibo PDF
+                      {downloadingRecibo ? "Descargando..." : "Descargar Recibo PDF"}
                     </Button>
                   )}
                 </div>

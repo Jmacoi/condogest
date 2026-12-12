@@ -12,3 +12,7 @@ class RefreshRateThrottle(AnonRateThrottle):
 class RegisterRateThrottle(AnonRateThrottle):
     scope = "register"
 
+
+class UnirseGetRateThrottle(AnonRateThrottle):
+    scope = "unirse_get"
+

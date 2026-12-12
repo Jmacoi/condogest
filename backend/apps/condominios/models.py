@@ -14,7 +14,7 @@ _INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 def generar_codigo_invitacion(nombre: str = "") -> str:
     limpio = re.sub(r"[^A-Za-z0-9]", "", (nombre or "").upper())
     prefijo = (limpio[:4] or "COND").ljust(4, "X")
-    sufijo = "".join(secrets.choice(_INVITE_ALPHABET) for _ in range(4))
+    sufijo = "".join(secrets.choice(_INVITE_ALPHABET) for _ in range(8))
     return f"{prefijo}-{sufijo}"
 
 

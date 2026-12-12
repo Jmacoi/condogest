@@ -9,6 +9,20 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: condominios_test
+          POSTGRES_USER: condominios
+          POSTGRES_PASSWORD: ci_password_2026
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -23,16 +37,29 @@ jobs:
           sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - name: Instalar dependencias Python
         run: pip install -r requirements.txt
-      - name: Verificar Django y migraciones
+      - name: Verificar Django, migraciones y check --deploy
         env:
-          DB_ENGINE: sqlite
-          DEBUG: "True"
+          POSTGRES_DB: condominios_test
+          POSTGRES_USER: condominios
+          POSTGRES_PASSWORD: ci_password_2026
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          CACHE_BACKEND: locmem
+          DEBUG: "False"
+          SECRET_KEY: ci-super-secret-key-condogest-2026-validation-only-9f8e7d6c5b4a
+          FIELD_ENCRYPTION_KEYS: ci-fernet-key-condogest-2026-validation-only-1a2b3c4d5e6f
+          ALLOWED_HOSTS: condogest-esy2.onrender.com,localhost
         run: |
-          python manage.py check
+          python manage.py check --deploy
           python manage.py makemigrations --check --dry-run
-      - name: Ejecutar pytest
+      - name: Ejecutar pytest sobre PostgreSQL 16
         env:
-          DB_ENGINE: sqlite
+          POSTGRES_DB: condominios_test
+          POSTGRES_USER: condominios
+          POSTGRES_PASSWORD: ci_password_2026
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          CACHE_BACKEND: locmem
           DEBUG: "True"
         run: pytest -v
 
@@ -53,4 +80,3 @@ jobs:
           npx tsc --noEmit
           npm run lint
           npm run build
-

@@ -1,10 +1,12 @@
 import base64
 import hashlib
+import logging
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from django.conf import settings
 from django.db import models
 
+logger = logging.getLogger(__name__)
 PREFIX = "enc::"
 
 
@@ -49,6 +51,7 @@ def desencriptar_texto(valor: str) -> str:
     try:
         return _get_cipher().decrypt(token).decode("utf-8")
     except InvalidToken:
+        logger.error("Error desencriptando campo cifrado (InvalidToken). Revisa FIELD_ENCRYPTION_KEYS.")
         return valor
 
 

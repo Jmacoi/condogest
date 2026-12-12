@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 
 from apps.condominios.models import Inmueble
 from apps.core.audit import registrar_auditoria
-from apps.core.notificaciones import enviar_correo
+from apps.core.notificaciones import enviar_correo_condominio
 from apps.usuarios.models import MiembroCondominio, Rol
 from apps.usuarios.permissions import IsCondominioMember
 
@@ -121,7 +121,7 @@ def _notificar_respuesta_sugerencia(sugerencia: Sugerencia) -> None:
         + "</div></div></body></html>"
     )
     try:
-        enviar_correo([sugerencia.autor.email], asunto, texto, html)
+        enviar_correo_condominio(sugerencia.condominio, [sugerencia.autor.email], asunto, texto, html)
     except Exception:
         logger.exception("No se pudo enviar notificación de respuesta de sugerencia %s", sugerencia.id)
 
@@ -316,7 +316,13 @@ def enviar_convocatoria_reunion(reunion: ReunionCondominio) -> dict:
         "</div></div></body></html>"
     )
 
-    enviados = enviar_correo(correos, asunto, texto, html)
+    # B12: Enviar individualmente respetando ConfiguracionCorreo sin exponer emails entre vecinos
+    enviados = 0
+    for correo in correos:
+        try:
+            enviados += enviar_correo_condominio(reunion.condominio, [correo], asunto, texto, html)
+        except Exception:
+            logger.exception("Error enviando convocatoria de reunión %s a %s", reunion.id, correo)
     reunion.notificada_en = timezone.now()
     reunion.save(update_fields=["notificada_en", "actualizado_en"])
     return {"enviados": enviados, "destinatarios": len(correos)}

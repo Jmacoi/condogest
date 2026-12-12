@@ -89,7 +89,7 @@ export function TasasBcvCard({ tasas, showCruce = false, onSynced }: TasasBcvCar
           disabled={syncing}
           title="Sincronizar tasas BCV ahora"
           aria-label="Sincronizar tasas BCV ahora"
-          className="neu-button h-9 w-9 min-h-0 shrink-0 rounded-2xl p-0 text-[var(--neu-accent)]"
+          className="neu-button h-11 w-11 min-h-0 shrink-0 rounded-2xl p-0 text-[var(--neu-accent)]"
         >
           <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
         </button>
@@ -114,7 +114,7 @@ export function TasasBcvCard({ tasas, showCruce = false, onSynced }: TasasBcvCar
             </p>
           )}
         </div>
-        <p className="mt-2.5 text-[11px] text-[var(--neu-text-secondary)]">
+        <p className="mt-2.5 text-xs text-[var(--neu-text-secondary)]">
           {formatTimestamp(current.ultima_actualizacion, current.fecha_usd)}
         </p>
         {notice && (

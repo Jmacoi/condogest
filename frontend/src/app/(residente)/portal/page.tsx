@@ -14,6 +14,9 @@ import {
   MessageSquarePlus,
   CalendarDays,
   MapPin,
+  Landmark,
+  Copy,
+  Check,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
@@ -31,12 +34,21 @@ import type {
   ResidenteResumenData,
   ReunionCondominio,
   Sugerencia,
+  TipoCuentaBancaria,
 } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+
+const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
+  pago_movil: "Pago Móvil (Bs.)",
+  transferencia_ves: "Transferencia (Bs.)",
+  zelle: "Zelle (USD)",
+  usdt: "USDT (Cripto)",
+  transferencia_eur: "Transferencia (EUR)",
+};
 
 export default function PortalResidentePage() {
   const { activeMembresia } = useAuth();
@@ -59,6 +71,9 @@ export default function PortalResidentePage() {
   const [pagoComprobante, setPagoComprobante] = useState<File | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
+  const [pagoModalError, setPagoModalError] = useState<string | null>(null);
+  const [sugModalError, setSugModalError] = useState<string | null>(null);
+  const [copiedCuentaId, setCopiedCuentaId] = useState<string | null>(null);
 
   // Buzón de Sugerencias y Próximas Reuniones
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
@@ -113,15 +128,16 @@ export default function PortalResidentePage() {
     return () => window.clearInterval(timer);
   }, [cooldownLeft]);
 
-  const loadResumen = useCallback(async () => {
+  const loadResumen = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const [res, sugRes, reuRes] = await Promise.all([
-        api.get<ResidenteResumenData>("/residente/resumen/"),
-        api.get<Sugerencia[]>("/sugerencias/").catch(() => ({ data: [] as Sugerencia[] })),
-        api.get<ReunionCondominio[]>("/reuniones/?estado=programada").catch(() => ({ data: [] as ReunionCondominio[] })),
+        api.get<ResidenteResumenData>("/residente/resumen/", { signal }),
+        api.get<Sugerencia[]>("/sugerencias/", { signal }).catch(() => ({ data: [] as Sugerencia[] })),
+        api.get<ReunionCondominio[]>("/reuniones/?estado=programada", { signal }).catch(() => ({ data: [] as ReunionCondominio[] })),
       ]);
+      if (signal?.aborted) return;
       setData(res.data);
       setSugerencias(sugRes.data);
       setReuniones(reuRes.data);
@@ -131,15 +147,27 @@ export default function PortalResidentePage() {
         );
       }
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar tu estado de cuenta.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId]);
+
+  async function handleCopyDato(id: string, texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiedCuentaId(id);
+      window.setTimeout(() => setCopiedCuentaId(null), 2000);
+    } catch {
+      setFeedback({ type: "error", text: "No se pudo copiar automáticamente." });
+    }
+  }
 
   async function handleCrearSugerencia(e: React.FormEvent) {
     e.preventDefault();
     setSavingSug(true);
+    setSugModalError(null);
     setFeedback(null);
     try {
       await api.post("/sugerencias/", {
@@ -152,7 +180,7 @@ export default function PortalResidentePage() {
       setFeedback({ type: "success", text: "Tu mensaje fue enviado al Buzón de Sugerencias." });
       await loadResumen();
     } catch (err) {
-      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo enviar tu mensaje.") });
+      setSugModalError(extractErrorMessage(err, "No se pudo enviar tu mensaje."));
     } finally {
       setSavingSug(false);
     }
@@ -176,7 +204,10 @@ export default function PortalResidentePage() {
   }
 
   useEffect(() => {
-    void loadResumen();
+    const controller = new AbortController();
+    setFeedback(null);
+    void loadResumen(controller.signal);
+    return () => controller.abort();
   }, [loadResumen]);
 
   const monedaOriginal = METODO_MONEDA[pagoMetodo];
@@ -191,6 +222,7 @@ export default function PortalResidentePage() {
     e.preventDefault();
     if (!pagoInmueble || cooldownLeft > 0 || submittingPago) return;
     setSubmittingPago(true);
+    setPagoModalError(null);
     setFeedback(null);
     const keyToUse = idempotencyKey || generarUuid();
     setIdempotencyKey(keyToUse);
@@ -226,7 +258,7 @@ export default function PortalResidentePage() {
         const retryAfter = Number((err.response.data as { retry_after?: number })?.retry_after ?? 60);
         iniciarCooldown(retryAfter);
       }
-      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo reportar el pago.") });
+      setPagoModalError(extractErrorMessage(err, "No se pudo reportar el pago."));
     } finally {
       setSubmittingPago(false);
     }
@@ -420,6 +452,49 @@ export default function PortalResidentePage() {
         </div>
       )}
 
+      {/* F1: Cuentas Bancarias del Condominio para Pagar */}
+      {data.cuentas_bancarias && data.cuentas_bancarias.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Landmark className="h-4 w-4 text-[var(--neu-accent)]" />
+              Cuentas para Realizar tus Pagos
+            </CardTitle>
+            <CardDescription>
+              Copia los datos de Pago Móvil, transferencia o Zelle del condominio antes de reportar tu comprobante
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            {data.cuentas_bancarias.map((c) => (
+              <div key={c.id} className="neu-pressed rounded-2xl p-3.5 space-y-1.5 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-[var(--neu-text-primary)] truncate">{c.banco_o_plataforma}</p>
+                  <Badge variant="default">{TIPO_CUENTA_LABELS[c.tipo] ?? c.tipo}</Badge>
+                </div>
+                <p className="text-xs text-[var(--neu-text-secondary)] truncate">
+                  Titular: <strong className="text-[var(--neu-text-primary)]">{c.titular}</strong>
+                  {c.titular_documento ? ` (${c.titular_documento})` : ""}
+                </p>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="font-mono text-xs font-semibold text-[var(--neu-accent)] truncate">
+                    {c.numero_o_dato}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDato(c.id, c.numero_o_dato)}
+                    aria-label={`Copiar dato de ${c.banco_o_plataforma}`}
+                    className="neu-button h-9 min-h-0 px-2.5 text-xs shrink-0"
+                  >
+                    {copiedCuentaId === c.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedCuentaId === c.id ? "Copiado" : "Copiar"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Historial Tabs */}
       <Card>
         <CardHeader className="pb-3">
@@ -428,11 +503,13 @@ export default function PortalResidentePage() {
               <CardTitle>Historial</CardTitle>
               <CardDescription>Avisos de cobro y pagos reportados</CardDescription>
             </div>
-            <div className="neu-pressed inline-flex rounded-2xl p-1">
+            <div className="neu-pressed inline-flex rounded-2xl p-1" role="tablist" aria-label="Historial residente">
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === "avisos"}
                 onClick={() => setTab("avisos")}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                className={`rounded-2xl px-3.5 py-2 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   tab === "avisos"
                     ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
                     : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
@@ -442,8 +519,10 @@ export default function PortalResidentePage() {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === "pagos"}
                 onClick={() => setTab("pagos")}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                className={`rounded-2xl px-3.5 py-2 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   tab === "pagos"
                     ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
                     : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
@@ -464,7 +543,7 @@ export default function PortalResidentePage() {
             ) : (
               <div className="divide-y divide-[var(--neu-shadow-dark)]/25">
                 {data.avisos.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between gap-3 py-3.5">
+                  <div key={a.id} className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between py-3.5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 shrink-0 text-[var(--neu-text-secondary)]" />
@@ -479,13 +558,13 @@ export default function PortalResidentePage() {
                         </strong>
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                       <Badge
                         variant={
                           a.estado === "pagado" ? "success" : a.estado === "parcial" ? "warning" : "danger"
                         }
                       >
-                        {a.estado}
+                        {a.estado === "pagado" ? "Pagado" : a.estado === "parcial" ? "Parcial" : "Pendiente"}
                       </Badge>
                       <Button
                         size="sm"
@@ -516,7 +595,7 @@ export default function PortalResidentePage() {
             <div className="divide-y divide-[var(--neu-shadow-dark)]/25">
               {data.pagos.map((p) => (
                 <div key={p.id} className="py-3.5 space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <Receipt className="h-4 w-4 shrink-0 text-[var(--neu-text-secondary)]" />
@@ -614,7 +693,7 @@ export default function PortalResidentePage() {
                   </span>
                 </p>
                 {r.orden_del_dia && (
-                  <p className="neu-pressed rounded-xl p-2.5 text-xs text-[var(--neu-text-secondary)] whitespace-pre-line">
+                  <p className="neu-pressed rounded-2xl p-2.5 text-xs text-[var(--neu-text-secondary)] whitespace-pre-line">
                     {r.orden_del_dia}
                   </p>
                 )}
@@ -733,6 +812,12 @@ export default function PortalResidentePage() {
               placeholder="Describe tu sugerencia o reporte..."
             />
           </div>
+          {sugModalError && (
+            <div role="alert" className="neu-pressed flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{sugModalError}</span>
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setSugOpen(false)} disabled={savingSug}>
               Cancelar
@@ -752,6 +837,36 @@ export default function PortalResidentePage() {
         description="El equivalente en moneda base se calcula automáticamente con la tasa BCV oficial."
       >
         <form onSubmit={handleReportarPago} className="space-y-4">
+          {pagoModalError && (
+            <div role="alert" className="neu-pressed flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{pagoModalError}</span>
+            </div>
+          )}
+
+          {data.cuentas_bancarias && data.cuentas_bancarias.length > 0 && (
+            <div className="neu-pressed rounded-2xl p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-[var(--neu-text-secondary)]">
+                Cuentas receptoras del condominio:
+              </p>
+              {data.cuentas_bancarias.map((c) => (
+                <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="truncate text-[var(--neu-text-primary)]">
+                    <strong>{c.banco_o_plataforma}:</strong> <span className="font-mono">{c.numero_o_dato}</span>
+                    {c.titular_documento ? ` (${c.titular_documento})` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyDato(`m-${c.id}`, c.numero_o_dato)}
+                    className="text-[var(--neu-accent)] font-semibold shrink-0 cursor-pointer"
+                  >
+                    {copiedCuentaId === `m-${c.id}` ? "Copiado" : "Copiar"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {data.inmuebles.length > 1 && (
             <div>
               <Label htmlFor="rp-inm">Inmueble *</Label>
@@ -780,8 +895,8 @@ export default function PortalResidentePage() {
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
               <Label htmlFor="rp-monto">Monto ({monedaOriginal}) *</Label>
               <Input
                 id="rp-monto"
@@ -794,7 +909,7 @@ export default function PortalResidentePage() {
                 placeholder="0.00"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <Label htmlFor="rp-fecha">Fecha del Pago *</Label>
               <Input
                 id="rp-fecha"

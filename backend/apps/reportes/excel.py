@@ -1,7 +1,8 @@
-from datetime import date
 from decimal import Decimal
 from io import BytesIO
 
+from django.db.models import Q
+from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
@@ -9,6 +10,15 @@ from apps.condominios.models import Inmueble
 from apps.core.money import q2
 from apps.finanzas.models import AvisoCobro, Gasto
 from apps.pagos.models import Pago
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitizar_celda(valor):
+    """Neutraliza Excel Formula Injection en textos ingresados por usuarios."""
+    if isinstance(valor, str) and valor and valor[0] in _FORMULA_PREFIXES:
+        return f"'{valor}"
+    return valor
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 NUM = "#,##0.00"
@@ -50,7 +60,7 @@ def _libro(
         c.border = THIN_BORDER
 
     for idx, fila in enumerate(filas, start=2):
-        ws.append(fila)
+        ws.append([_sanitizar_celda(v) for v in fila])
         for col_idx in range(1, len(cabeceras) + 1):
             cell = ws.cell(row=idx, column=col_idx)
             cell.border = THIN_BORDER
@@ -87,10 +97,10 @@ def _libro(
         ws_res["A1"] = f"CondoGest — Reporte de {titulo}"
         ws_res["A1"].font = Font(bold=True, size=14, color="0F172A")
         meta = [
-            ("Condominio", condominio.nombre),
-            ("RIF", condominio.rif),
+            ("Condominio", _sanitizar_celda(condominio.nombre)),
+            ("RIF", _sanitizar_celda(condominio.rif)),
             ("Moneda Base", condominio.moneda_base),
-            ("Fecha de Emisión", date.today().strftime("%d/%m/%Y")),
+            ("Fecha de Emisión", timezone.localdate().strftime("%d/%m/%Y")),
             ("Registros", len(filas)),
             ("Total", f"='{ws.title}'!{col_suma}{total}"),
         ]
@@ -123,10 +133,30 @@ def morosidad_xlsx(condominio):
                 str(a.inmueble),
                 (a.inmueble.propietario.nombre_completo or a.inmueble.propietario.email)
                 if a.inmueble.propietario_id
-                else "Sin inquilino", 0, a.fecha_vencimiento, 0],
+                else "Sin inquilino",
+                0,
+                a.fecha_vencimiento,
+                q2(a.inmueble.deuda_inicial_base or Decimal("0.00")),
+            ],
         )
         fila[2] += 1
-        fila[4] += a.monto_total_base - a.monto_pagado_base
+        fila[4] = q2(fila[4] + (a.monto_total_base - a.monto_pagado_base))
+    # Incluir inmuebles con deuda inicial o morosidad manual sin avisos pendientes
+    inm_extra = (
+        Inmueble.objects.filter(condominio=condominio)
+        .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
+        .select_related("propietario")
+        .order_by("torre_o_zona", "identificador")
+    )
+    for inm in inm_extra:
+        if inm.id not in por_inmueble:
+            por_inmueble[inm.id] = [
+                str(inm),
+                (inm.propietario.nombre_completo or inm.propietario.email) if inm.propietario_id else "Sin inquilino",
+                0,
+                timezone.localdate(),
+                q2(inm.deuda_inicial_base or Decimal("0.00")),
+            ]
     filas = list(por_inmueble.values())
     return _libro(
         "Morosidad",
@@ -178,12 +208,12 @@ def inmuebles_xlsx(condominio):
     )
     filas = []
     for inm in qs:
-        deuda = q2(
-            sum(
-                (a.monto_total_base - a.monto_pagado_base for a in inm.avisos.all() if a.estado in ("pendiente", "parcial")),
-                Decimal("0.00"),
-            )
+        deuda_avisos = sum(
+            (a.monto_total_base - a.monto_pagado_base for a in inm.avisos.all() if a.estado in ("pendiente", "parcial")),
+            Decimal("0.00"),
         )
+        deuda = q2(deuda_avisos + (inm.deuda_inicial_base or Decimal("0.00")))
+        es_moroso = bool(inm.moroso_manual or deuda > 0)
         filas.append([
             inm.torre_o_zona,
             inm.identificador,
@@ -192,7 +222,7 @@ def inmuebles_xlsx(condominio):
             inm.alicuota,
             inm.saldo_a_favor_base,
             deuda,
-            "Solvente" if deuda <= 0 else "Moroso",
+            "Moroso" if es_moroso else "Solvente",
         ])
     return _libro(
         "Inmuebles",

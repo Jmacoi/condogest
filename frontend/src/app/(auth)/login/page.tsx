@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, Building2, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { api, extractErrorMessage } from "@/lib/api";
+import { api, extractErrorMessage, tokenStorage } from "@/lib/api";
 import { isAdminRole } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -35,8 +35,9 @@ export default function LoginPage() {
     const slowTimer = window.setTimeout(() => setWakingUp(true), 4000);
     try {
       const me = await login(email.trim(), password);
-      const first = me.membresias[0];
-      if (me.membresias.length === 0 || isAdminRole(first?.rol)) {
+      const savedId = tokenStorage.getCondominioId();
+      const active = me.membresias.find((m) => m.condominio.id === savedId) ?? me.membresias[0];
+      if (me.membresias.length === 0 || isAdminRole(active?.rol)) {
         router.replace("/dashboard");
       } else {
         router.replace("/portal");

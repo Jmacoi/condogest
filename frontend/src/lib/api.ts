@@ -51,8 +51,8 @@ async function refreshAccessToken(): Promise<string | null> {
   const refresh = tokenStorage.getRefresh();
   if (!refresh) return null;
   try {
-    const res = await axios.post<{ access: string }>(`${API_BASE_URL}/auth/refresh/`, { refresh });
-    tokenStorage.setTokens(res.data.access);
+    const res = await axios.post<{ access: string; refresh?: string }>(`${API_BASE_URL}/auth/refresh/`, { refresh });
+    tokenStorage.setTokens(res.data.access, res.data.refresh);
     return res.data.access;
   } catch {
     tokenStorage.clear();

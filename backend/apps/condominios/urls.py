@@ -9,7 +9,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError, Q
+from django.db.models import Count, F, ProtectedError, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.urls import path
 from django.utils import timezone
@@ -64,6 +65,8 @@ class GrupoInmuebleSerializer(serializers.ModelSerializer):
         fields = ["id", "nombre", "tipo", "padre", "orden", "ruta_completa", "cantidad_inmuebles"]
 
     def get_cantidad_inmuebles(self, obj) -> int:
+        if hasattr(obj, "num_inmuebles"):
+            return int(obj.num_inmuebles or 0)
         return obj.inmuebles.count()
 
 
@@ -81,7 +84,7 @@ class GrupoInmuebleViewSet(viewsets.ViewSet):
         qs = (
             GrupoInmueble.objects.filter(condominio=request.condominio)
             .select_related("padre")
-            .prefetch_related("inmuebles")
+            .annotate(num_inmuebles=Count("inmuebles"))
             .order_by("orden", "nombre")
         )
         return Response(GrupoInmuebleSerializer(qs, many=True).data)
@@ -186,8 +189,11 @@ class InmuebleSerializer(serializers.ModelSerializer):
         return obj.grupo.ruta_completa if obj.grupo_id else None
 
     def _calc_deuda(self, obj) -> Decimal:
-        avisos = obj.avisos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
-        deuda_avisos = sum((a.monto_total_base - a.monto_pagado_base for a in avisos), Decimal("0"))
+        if hasattr(obj, "deuda_avisos_calc"):
+            deuda_avisos = obj.deuda_avisos_calc or Decimal("0")
+        else:
+            avisos = obj.avisos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
+            deuda_avisos = sum((a.monto_total_base - a.monto_pagado_base for a in avisos), Decimal("0"))
         return q2(deuda_avisos + (obj.deuda_inicial_base or Decimal("0")))
 
     def get_deuda_base(self, obj) -> str:
@@ -241,7 +247,15 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
         qs = (
             Inmueble.objects.filter(condominio=self.request.condominio)
             .select_related("propietario", "inquilino", "grupo__padre")
-            .prefetch_related("avisos")
+            .annotate(
+                deuda_avisos_calc=Coalesce(
+                    Sum(
+                        F("avisos__monto_total_base") - F("avisos__monto_pagado_base"),
+                        filter=Q(avisos__estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]),
+                    ),
+                    Value(Decimal("0.00")),
+                )
+            )
             .order_by("torre_o_zona", "identificador")
         )
         if self.request.rol not in ADMIN_ROLES:
@@ -384,7 +398,13 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 if field in data:
                     val = data[field].strip() if isinstance(data[field], str) else data[field]
                     setattr(inmueble, field, val)
-            inmueble.save()
+            try:
+                inmueble.save()
+            except IntegrityError:
+                return Response(
+                    {"detail": "Ya existe otro inmueble con esa torre/zona e identificador en este condominio."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             registrar_auditoria(
                 request.user,
                 inmueble,
@@ -1024,6 +1044,7 @@ class CrearResidenteDirectoView(APIView):
             raw_password = f"Cg{secrets.token_hex(4).upper()}!"
             generada = True
 
+        usuario_nuevo_o_activado = False
         with transaction.atomic():
             usuario = Usuario.objects.filter(email__iexact=email).first()
             if usuario is None:
@@ -1034,14 +1055,18 @@ class CrearResidenteDirectoView(APIView):
                     telefono=v.get("telefono", "").strip(),
                     email_verificado=True,
                 )
+                usuario_nuevo_o_activado = True
             else:
-                usuario.nombre_completo = v["nombre_completo"].strip() or usuario.nombre_completo
-                if v.get("telefono", "").strip():
-                    usuario.telefono = v["telefono"].strip()
-                if not usuario.has_usable_password() or v.get("password"):
+                # B1: Nunca sobrescribir credenciales/perfil de cuentas existentes activas o de otros condominios
+                pertenece_otro_condo = MiembroCondominio.objects.filter(usuario=usuario).exclude(condominio=condo).exists()
+                if not usuario.has_usable_password() and not pertenece_otro_condo:
+                    usuario.nombre_completo = v["nombre_completo"].strip() or usuario.nombre_completo
+                    if v.get("telefono", "").strip() and not usuario.telefono:
+                        usuario.telefono = v["telefono"].strip()
                     usuario.set_password(raw_password)
-                usuario.email_verificado = True
-                usuario.save()
+                    usuario.email_verificado = True
+                    usuario.save()
+                    usuario_nuevo_o_activado = True
 
             inm_fields = ["actualizado_en"]
             if v["rol"] == SolicitudAccesoResidente.RolSolicitado.PROPIETARIO:
@@ -1086,33 +1111,50 @@ class CrearResidenteDirectoView(APIView):
         try:
             portal = _portal_url()
             asunto = f"[{condo.nombre}] Bienvenido al Portal de Residentes"
-            texto = (
-                f"Hola {usuario.nombre_completo},\n\n"
-                f"La administración de {condo.nombre} creó tu cuenta de residente para el inmueble {inm}.\n"
-                f"- Correo: {usuario.email}\n"
-                f"- Contraseña temporal: {raw_password}\n\n"
-                f"Ingresa al portal en: {portal}\n"
-            )
-            cuerpo = (
-                f"<p>Hola <strong>{escape(usuario.nombre_completo)}</strong>,</p>"
-                f"<p>Se activó tu cuenta de residente en <strong>{escape(condo.nombre)}</strong> "
-                f"para el inmueble <strong>{escape(str(inm))}</strong>.</p>"
-                f"<p><strong>Correo:</strong> {escape(usuario.email)}<br/>"
-                f"<strong>Contraseña temporal:</strong> <code>{escape(raw_password)}</code></p>"
-            )
+            if usuario_nuevo_o_activado:
+                texto = (
+                    f"Hola {usuario.nombre_completo},\n\n"
+                    f"La administración de {condo.nombre} creó tu cuenta de residente para el inmueble {inm}.\n"
+                    f"- Correo: {usuario.email}\n"
+                    f"- Contraseña temporal: {raw_password}\n\n"
+                    f"Ingresa al portal en: {portal}\n"
+                )
+                cuerpo = (
+                    f"<p>Hola <strong>{escape(usuario.nombre_completo)}</strong>,</p>"
+                    f"<p>Se activó tu cuenta de residente en <strong>{escape(condo.nombre)}</strong> "
+                    f"para el inmueble <strong>{escape(str(inm))}</strong>.</p>"
+                    f"<p><strong>Correo:</strong> {escape(usuario.email)}<br/>"
+                    f"<strong>Contraseña temporal:</strong> <code>{escape(raw_password)}</code></p>"
+                )
+            else:
+                texto = (
+                    f"Hola {usuario.nombre_completo or usuario.email},\n\n"
+                    f"La administración de {condo.nombre} vinculó el inmueble {inm} a tu cuenta existente en CondoGest.\n"
+                    f"Ingresa con tu contraseña habitual en: {portal}\n"
+                )
+                cuerpo = (
+                    f"<p>Hola <strong>{escape(usuario.nombre_completo or usuario.email)}</strong>,</p>"
+                    f"<p>Se vinculó el inmueble <strong>{escape(str(inm))}</strong> en "
+                    f"<strong>{escape(condo.nombre)}</strong> a tu cuenta existente de CondoGest.</p>"
+                    "<p>Puedes ingresar usando tu contraseña habitual.</p>"
+                )
             enviar_correo_condominio(condo, [usuario.email], asunto, texto, _wrap_html("Bienvenido al Portal", condo.nombre, cuerpo))
         except Exception:
             logger.exception("Error enviando bienvenida a residente directo %s", usuario.email)
 
         return Response(
             {
-                "detail": f"Residente {usuario.nombre_completo} vinculado correctamente a {inm}.",
+                "detail": (
+                    f"Residente {usuario.nombre_completo} vinculado correctamente a {inm}."
+                    if usuario_nuevo_o_activado
+                    else f"Cuenta existente ({usuario.email}) vinculada a {inm} sin modificar su contraseña actual."
+                ),
                 "usuario_id": str(usuario.id),
                 "email": usuario.email,
                 "nombre_completo": usuario.nombre_completo,
                 "rol": v["rol"],
                 "inmueble_label": str(inm),
-                "password_temporal": raw_password if generada else None,
+                "password_temporal": raw_password if (generada and usuario_nuevo_o_activado) else None,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -1192,10 +1234,10 @@ class SolicitarEliminacionCondominioView(APIView):
                 texto,
                 _wrap_html("Confirmación de Eliminación", condo.nombre, cuerpo),
             )
-        except Exception as exc:
+        except Exception:
             logger.exception("Error enviando OTP de eliminación para condominio %s", condo.id)
             return Response(
-                {"detail": f"No se pudo enviar el código de seguridad por correo: {exc}"},
+                {"detail": "No se pudo enviar el código de seguridad por correo en este momento. Intenta más tarde."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 

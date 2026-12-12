@@ -1,7 +1,10 @@
 import base64
+import ipaddress
 import json
 import logging
 import os
+import socket
+import sys
 import threading
 import urllib.request
 from datetime import timedelta
@@ -11,7 +14,7 @@ from html import escape
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, get_connection
-from django.db import transaction
+from django.db import close_old_connections, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -47,20 +50,46 @@ def _post_json(url: str, headers: dict, payload: dict) -> None:
                 pass
 
 
+def _validar_smtp_host_publico(host: str) -> str:
+    """B7: Bloquea direcciones privadas/loopback/link-local (anti-SSRF) en SMTP propio."""
+    clean = (host or "").strip().lower()
+    if not clean or clean in ("localhost", "localhost.localdomain") or clean.endswith(".local"):
+        raise ValueError("Servidor SMTP no permitido: usa un host público válido.")
+    try:
+        ip_literal = ipaddress.ip_address(clean)
+        if not ip_literal.is_global:
+            raise ValueError("Servidor SMTP no permitido: no se aceptan direcciones IP privadas o locales.")
+        return clean
+    except ValueError as exc:
+        if "no permitido" in str(exc):
+            raise
+    try:
+        infos = socket.getaddrinfo(clean, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        raise ValueError("No se pudo resolver el servidor SMTP especificado.")
+    for info in infos:
+        ip_obj = ipaddress.ip_address(info[4][0])
+        if not ip_obj.is_global:
+            raise ValueError("Servidor SMTP no permitido: resuelve a una dirección de red privada o interna.")
+    return clean
+
+
 def enviar_correo(
     destinatarios: list[str],
     asunto: str,
     texto: str,
     html: str,
     adjuntos: list[tuple[str, bytes, str]] | None = None,
+    remitente: str | None = None,
+    reply_to: list[str] | None = None,
 ) -> int:
-    """Envía un correo usando Resend, SendGrid o el backend SMTP/console de Django, con soporte de adjuntos PDF."""
+    """Envía un correo usando Resend, Brevo, SendGrid, Gmail Webhook o SMTP/console, con soporte de adjuntos PDF."""
     destinos = sorted({d.strip().lower() for d in destinatarios if d and d.strip()})
     if not destinos:
         return 0
 
     provider = getattr(settings, "EMAIL_PROVIDER", "console").lower()
-    remitente = getattr(settings, "DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>")
+    remitente = remitente or getattr(settings, "DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>")
     adjuntos = adjuntos or []
 
     if provider == "gmail_webhook":
@@ -124,6 +153,8 @@ def enviar_correo(
             "text": texto,
             "html": html,
         }
+        if reply_to:
+            payload["reply_to"] = reply_to[0]
         if adjuntos:
             payload["attachments"] = [
                 {"filename": nombre, "content": base64.b64encode(contenido).decode("ascii")}
@@ -136,15 +167,22 @@ def enviar_correo(
         api_key = getattr(settings, "SENDGRID_API_KEY", "")
         if not api_key:
             raise ValueError("SENDGRID_API_KEY no está configurado.")
+        sender_name, sender_email = parseaddr(remitente)
+        sender_email = sender_email or remitente.strip()
+        from_obj = {"email": sender_email}
+        if sender_name:
+            from_obj["name"] = sender_name
         payload = {
             "personalizations": [{"to": [{"email": d} for d in destinos]}],
-            "from": {"email": remitente},
+            "from": from_obj,
             "subject": asunto,
             "content": [
                 {"type": "text/plain", "value": texto},
                 {"type": "text/html", "value": html},
             ],
         }
+        if reply_to:
+            payload["reply_to"] = {"email": reply_to[0]}
         if adjuntos:
             payload["attachments"] = [
                 {
@@ -158,7 +196,7 @@ def enviar_correo(
         return len(destinos)
 
     # Default: smtp / console (Django EmailBackend)
-    msg = EmailMultiAlternatives(asunto, texto, remitente, destinos)
+    msg = EmailMultiAlternatives(asunto, texto, remitente, destinos, reply_to=reply_to)
     msg.attach_alternative(html, "text/html")
     for nombre, contenido, mimetype in adjuntos:
         msg.attach(nombre, contenido, mimetype)
@@ -263,13 +301,15 @@ def enviar_correo_condominio(
         return len(destinos)
 
     if cfg.proveedor == ConfiguracionCorreo.Proveedor.SMTP and cfg.smtp_host.strip():
+        host_seguro = _validar_smtp_host_publico(cfg.smtp_host.strip())
         conn = get_connection(
             backend="django.core.mail.backends.smtp.EmailBackend",
-            host=cfg.smtp_host.strip(),
+            host=host_seguro,
             port=cfg.smtp_port or 587,
             username=cfg.smtp_user.strip(),
             password=cfg.smtp_password_cifrada,
             use_tls=cfg.smtp_use_tls,
+            timeout=15,
             fail_silently=False,
         )
         msg = EmailMultiAlternatives(asunto, texto, remitente, destinos, reply_to=reply_to, connection=conn)
@@ -279,7 +319,7 @@ def enviar_correo_condominio(
         msg.send(fail_silently=False)
         return len(destinos)
 
-    return enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos)
+    return enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos, remitente=remitente, reply_to=reply_to)
 
 
 def enviar_correo_prueba(condominio, destino_email: str) -> int:
@@ -368,11 +408,17 @@ def notificar_aviso_emitido(aviso, adjuntar_pdf: bool | None = None, *, forzar: 
         if pdf_item:
             adjuntos.append(pdf_item)
     destinos = _destinatarios_inmueble(inm)
-    enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
-    _registrar_historial(
-        condo, inm, aviso, HistorialNotificacion.Tipo.AVISO_EMITIDO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
-    )
-    return enviados
+    try:
+        enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
+        _registrar_historial(
+            condo, inm, aviso, HistorialNotificacion.Tipo.AVISO_EMITIDO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
+        )
+        return enviados
+    except Exception as exc:
+        _registrar_historial(
+            condo, inm, aviso, HistorialNotificacion.Tipo.AVISO_EMITIDO, destinos, bool(adjuntos), HistorialNotificacion.Estado.FALLIDO, error=str(exc)
+        )
+        raise
 
 
 def notificar_pago_aprobado(pago, *, forzar: bool = False) -> int:
@@ -426,11 +472,17 @@ def notificar_pago_aprobado(pago, *, forzar: bool = False) -> int:
         pdf_item = _generar_pdf_recibo_seguro(pago)
         if pdf_item:
             adjuntos.append(pdf_item)
-    enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
-    _registrar_historial(
-        condo, inm, None, HistorialNotificacion.Tipo.PAGO_APROBADO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
-    )
-    return enviados
+    try:
+        enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
+        _registrar_historial(
+            condo, inm, None, HistorialNotificacion.Tipo.PAGO_APROBADO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
+        )
+        return enviados
+    except Exception as exc:
+        _registrar_historial(
+            condo, inm, None, HistorialNotificacion.Tipo.PAGO_APROBADO, destinos, bool(adjuntos), HistorialNotificacion.Estado.FALLIDO, error=str(exc)
+        )
+        raise
 
 
 def notificar_pago_rechazado(pago, *, forzar: bool = False) -> int:
@@ -466,11 +518,17 @@ def notificar_pago_rechazado(pago, *, forzar: bool = False) -> int:
     html = _wrap_html("Pago Rechazado", condo.nombre, cuerpo_html)
     extra = pago.usuario_reporta.email if pago.usuario_reporta_id else None
     destinos = _destinatarios_inmueble(inm, extra_email=extra)
-    enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html)
-    _registrar_historial(
-        condo, inm, None, HistorialNotificacion.Tipo.PAGO_RECHAZADO, destinos, False, HistorialNotificacion.Estado.ENVIADO
-    )
-    return enviados
+    try:
+        enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html)
+        _registrar_historial(
+            condo, inm, None, HistorialNotificacion.Tipo.PAGO_RECHAZADO, destinos, False, HistorialNotificacion.Estado.ENVIADO
+        )
+        return enviados
+    except Exception as exc:
+        _registrar_historial(
+            condo, inm, None, HistorialNotificacion.Tipo.PAGO_RECHAZADO, destinos, False, HistorialNotificacion.Estado.FALLIDO, error=str(exc)
+        )
+        raise
 
 
 def obtener_politica_cobranza(condominio) -> PoliticaCobranza:
@@ -678,12 +736,19 @@ def ejecutar_cobranza_condominio(
 
 def _despachar(task, *args) -> None:
     # En entornos sin worker Celery (ej. Render Free con CACHE_BACKEND=locmem), ejecutar en hilo daemon
-    if os.getenv("CACHE_BACKEND") == "locmem" and os.getenv("DB_ENGINE") != "sqlite":
+    if (
+        os.getenv("CACHE_BACKEND") == "locmem"
+        and os.getenv("DB_ENGINE") != "sqlite"
+        and "pytest" not in sys.modules
+    ):
         def _run():
+            close_old_connections()
             try:
                 task(*args)
             except Exception as exc:
                 logger.warning("Error ejecutando tarea en segundo plano %s: %s", getattr(task, "name", task), exc)
+            finally:
+                close_old_connections()
 
         threading.Thread(target=_run, daemon=True).start()
         return

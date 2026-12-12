@@ -198,6 +198,15 @@ export interface ResidenteInmuebleResumen {
   solvente: boolean;
 }
 
+export interface CuentaBancariaPublica {
+  id: string;
+  banco_o_plataforma: string;
+  tipo: TipoCuentaBancaria;
+  titular: string;
+  titular_documento: string;
+  numero_o_dato: string;
+}
+
 export interface ResidenteResumenData {
   moneda_base: MonedaBase;
   deuda_total_base: string;
@@ -211,6 +220,7 @@ export interface ResidenteResumenData {
   } | null;
   tasas: TasasSnapshot;
   inmuebles: ResidenteInmuebleResumen[];
+  cuentas_bancarias?: CuentaBancariaPublica[];
   avisos: AvisoCobro[];
   pagos: Pago[];
 }

@@ -1,10 +1,12 @@
 import os
+import warnings
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from celery.schedules import crontab
 from corsheaders.defaults import default_headers
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -13,6 +15,8 @@ load_dotenv(BASE_DIR / ".env")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-key")
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+if not DEBUG and SECRET_KEY == "dev-insecure-key":
+    raise ImproperlyConfigured("SECRET_KEY insegura en producción (DEBUG=False). Configura SECRET_KEY.")
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost").split(",") if h.strip()]
 
 INSTALLED_APPS = [
@@ -157,6 +161,7 @@ REST_FRAMEWORK = {
         "login": os.getenv("LOGIN_RATE_LIMIT", "5/min"),
         "refresh": os.getenv("REFRESH_RATE_LIMIT", "20/min"),
         "register": os.getenv("REGISTER_RATE_LIMIT", "5/min"),
+        "unirse_get": os.getenv("UNIRSE_GET_RATE_LIMIT", "30/min"),
     },
 }
 if not DEBUG:
@@ -171,7 +176,13 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": True,
 }
 
-# Cifrado de contraseñas (Argon2 primario + PBKDF2 retrocompatible) y campos PII (MultiFernet)
+# Validadores de contraseñas y cifrado (Argon2 primario + MultiFernet para campos PII)
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
@@ -179,6 +190,11 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
 ]
 FIELD_ENCRYPTION_KEYS = os.getenv("FIELD_ENCRYPTION_KEYS", "")
+if not DEBUG and not FIELD_ENCRYPTION_KEYS.strip():
+    warnings.warn(
+        "FIELD_ENCRYPTION_KEYS no está definido en producción; usando SECRET_KEY como respaldo.",
+        RuntimeWarning,
+    )
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL

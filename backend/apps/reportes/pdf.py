@@ -1,11 +1,10 @@
-from datetime import date
 from decimal import Decimal
 
 from django.template.loader import render_to_string
+from django.utils import timezone
 
-from apps.core.money import ServicioError, q2
-from apps.finanzas.models import AvisoCobro
-from apps.finanzas.services import convertir_moneda, obtener_tasa_ves
+from apps.core.money import ServicioError
+from apps.finanzas.services import calcular_deuda_inmueble, convertir_moneda, obtener_tasa_ves
 
 
 def fmt(valor):
@@ -14,13 +13,12 @@ def fmt(valor):
 
 
 def deuda_inmueble(inmueble):
-    avisos = inmueble.avisos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
-    return q2(sum((a.monto_total_base - a.monto_pagado_base for a in avisos), Decimal("0")))
+    return calcular_deuda_inmueble(inmueble)
 
 
 def equivalentes(monto, base, fecha=None):
     """Equivalente en Bs (BCV) y en la otra divisa. None si no hay tasa disponible."""
-    fecha = fecha or date.today()
+    fecha = fecha or timezone.localdate()
     otra = "EUR" if base == "USD" else "USD"
     try:
         return {
@@ -75,6 +73,6 @@ def recibo_pdf(pago):
 
 def solvencia_pdf(inmueble):
     return _pdf("reportes/solvencia.html", {
-        "condominio": inmueble.condominio, "inmueble": inmueble, "hoy": date.today().strftime("%d/%m/%Y"),
+        "condominio": inmueble.condominio, "inmueble": inmueble, "hoy": timezone.localdate().strftime("%d/%m/%Y"),
     })
 

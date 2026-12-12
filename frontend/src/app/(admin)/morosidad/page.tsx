@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Clock,
 } from "lucide-react";
+import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney } from "@/lib/format";
@@ -22,6 +23,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
 const TIPO_NOTIF_LABELS: Record<HistorialNotificacion["tipo"], string> = {
@@ -43,33 +45,42 @@ export default function CobranzaMorososPage() {
   const [loading, setLoading] = useState(true);
   const [savingPolitica, setSavingPolitica] = useState(false);
   const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [confirmNotifAllOpen, setConfirmNotifAllOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const [iRes, pRes, hRes] = await Promise.all([
-        api.get<Inmueble[]>("/inmuebles/"),
-        api.get<PoliticaCobranza>("/morosidad/politica/"),
-        api.get<HistorialNotificacion[]>("/morosidad/historial/"),
+        api.get<Inmueble[]>("/inmuebles/", { signal }),
+        api.get<PoliticaCobranza>("/morosidad/politica/", { signal }),
+        api.get<HistorialNotificacion[]>("/morosidad/historial/", { signal }),
       ]);
+      if (signal?.aborted) return;
       setInmuebles(iRes.data);
       setPolitica(pRes.data);
       setHistorial(hRes.data);
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar el módulo de cobranza.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId]);
 
   useEffect(() => {
-    void loadAll();
+    const controller = new AbortController();
+    setFeedback(null);
+    void loadAll(controller.signal);
+    return () => controller.abort();
   }, [loadAll]);
 
   const morosos = useMemo(
-    () => inmuebles.filter((i) => Number(i.deuda_base) > 0).sort((a, b) => Number(b.deuda_base) - Number(a.deuda_base)),
+    () =>
+      inmuebles
+        .filter((i) => i.es_moroso || Number(i.deuda_base) > 0)
+        .sort((a, b) => Number(b.deuda_base) - Number(a.deuda_base)),
     [inmuebles]
   );
 
@@ -125,7 +136,7 @@ export default function CobranzaMorososPage() {
         <Button
           variant="primary"
           disabled={morosos.length === 0 || sendingKey !== null}
-          onClick={() => handleNotificar()}
+          onClick={() => setConfirmNotifAllOpen(true)}
         >
           <Send className="h-4 w-4" />
           {sendingKey === "all" ? "Enviando..." : `Notificar a Todos (${morosos.length})`}
@@ -338,7 +349,9 @@ export default function CobranzaMorososPage() {
                         )}
                       </td>
                       <td className="py-3 text-right whitespace-nowrap">
-                        <Badge variant={h.estado === "enviado" ? "success" : "danger"}>{h.estado}</Badge>
+                        <Badge variant={h.estado === "enviado" ? "success" : "danger"}>
+                          {h.estado === "enviado" ? "Enviado" : "Fallido"}
+                        </Badge>
                       </td>
                     </tr>
                   ))}
@@ -348,6 +361,20 @@ export default function CobranzaMorososPage() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={confirmNotifAllOpen}
+        onClose={() => setConfirmNotifAllOpen(false)}
+        onConfirm={async () => {
+          setConfirmNotifAllOpen(false);
+          await handleNotificar();
+        }}
+        title="Confirmar Cobranza Masiva"
+        description={`Se enviará un correo de recordatorio de saldo pendiente (con factura PDF adjunta si aplica) a los ${morosos.length} inmuebles morosos.`}
+        confirmLabel={`Enviar a ${morosos.length} Morosos`}
+        variant="primary"
+        loading={sendingKey === "all"}
+      />
     </div>
   );
 }

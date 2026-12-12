@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from apps.condominios.models import Inmueble
 from apps.core.money import ServicioError
+from apps.core.uploads import validar_y_guardar_archivo
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
@@ -78,12 +79,7 @@ class PagoCreateSerializer(serializers.Serializer):
 
 
 def _guardar_comprobante(request, archivo):
-    ext = ""
-    if "." in archivo.name:
-        ext = "." + archivo.name.rsplit(".", 1)[1].lower()[:10]
-    nombre = f"comprobantes/{uuid.uuid4().hex}{ext}"
-    ruta = default_storage.save(nombre, archivo)
-    return request.build_absolute_uri(default_storage.url(ruta))
+    return validar_y_guardar_archivo(request, archivo, "comprobantes")
 
 
 def _leer_idempotency_key(request, validated_key):
@@ -177,6 +173,15 @@ class PagoListCreateView(APIView):
         except ServicioError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except IntegrityError:
+            # B10: Si la colisión fue por Idempotency-Key concurrente, responder 200 idempotente
+            if idem_key is not None:
+                existente = Pago.objects.filter(
+                    condominio=request.condominio,
+                    idempotency_key=idem_key,
+                    usuario_reporta=request.user,
+                ).first()
+                if existente is not None:
+                    return Response(PagoSerializer(existente).data, status=status.HTTP_200_OK)
             return Response(
                 {"detail": "Ya existe un pago activo o aprobado con esa misma referencia y método de pago."},
                 status=status.HTTP_409_CONFLICT,

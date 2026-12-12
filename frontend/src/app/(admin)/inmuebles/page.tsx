@@ -22,6 +22,7 @@ import {
   Play,
   Trash2,
 } from "lucide-react";
+import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, TIPO_GRUPO_LABELS, TIPO_UNIDAD_LABELS } from "@/lib/format";
@@ -39,6 +40,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export default function InmueblesPage() {
   const { activeMembresia, applyUser, refreshMe } = useAuth();
@@ -58,6 +60,7 @@ export default function InmueblesPage() {
   // Fase 18: Enlace de registro, solicitudes y alta directa
   const [copiedLink, setCopiedLink] = useState(false);
   const [updatingInvite, setUpdatingInvite] = useState(false);
+  const [confirmRegenOpen, setConfirmRegenOpen] = useState(false);
   const [solicitudesOpen, setSolicitudesOpen] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [directOpen, setDirectOpen] = useState(false);
@@ -119,7 +122,7 @@ export default function InmueblesPage() {
   const [downloadingTpl, setDownloadingTpl] = useState(false);
   const [importErrors, setImportErrors] = useState<string[]>([]);
 
-  const fetchInmuebles = useCallback(async () => {
+  const fetchInmuebles = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
@@ -128,22 +131,29 @@ export default function InmueblesPage() {
       if (filterTipo) params.set("tipo_unidad", filterTipo);
       const qStr = params.toString() ? `?${params.toString()}` : "";
       const [iRes, gRes, sRes] = await Promise.all([
-        api.get<Inmueble[]>(`/inmuebles/${qStr}`),
-        api.get<GrupoInmueble[]>("/grupos-inmuebles/"),
-        api.get<SolicitudAccesoResidente[]>("/residentes/solicitudes/?estado=pendiente").catch(() => ({ data: [] as SolicitudAccesoResidente[] })),
+        api.get<Inmueble[]>(`/inmuebles/${qStr}`, { signal }),
+        api.get<GrupoInmueble[]>("/grupos-inmuebles/", { signal }),
+        api
+          .get<SolicitudAccesoResidente[]>("/residentes/solicitudes/?estado=pendiente", { signal })
+          .catch(() => ({ data: [] as SolicitudAccesoResidente[] })),
       ]);
+      if (signal?.aborted) return;
       setInmuebles(iRes.data);
       setGrupos(gRes.data);
       setSolicitudes(sRes.data);
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los inmuebles.") });
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId, filterGrupo, filterTipo]);
 
   useEffect(() => {
-    void fetchInmuebles();
+    const controller = new AbortController();
+    setFeedback(null);
+    void fetchInmuebles(controller.signal);
+    return () => controller.abort();
   }, [fetchInmuebles]);
 
   const filtered = useMemo(() => {
@@ -497,7 +507,7 @@ export default function InmueblesPage() {
                   size="sm"
                   variant="outline"
                   disabled={updatingInvite}
-                  onClick={() => handleUpdateInvite({ regenerar: true })}
+                  onClick={() => setConfirmRegenOpen(true)}
                   title="Genera un nuevo código e invalida el anterior"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
@@ -660,18 +670,18 @@ export default function InmueblesPage() {
                               onClick={() => openEditModal(inm)}
                               title="Cambiar estado del inmueble"
                               aria-label={`Cambiar estado de ${inm.identificador}`}
-                              className="neu-button h-9 w-9 min-h-0 rounded-2xl p-0 text-[var(--neu-text-secondary)]"
+                              className="neu-button h-11 w-11 min-h-0 rounded-2xl p-0 text-[var(--neu-text-secondary)]"
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <Pencil className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeletingInm(inm)}
                               title="Eliminar inmueble"
                               aria-label={`Eliminar ${inm.identificador}`}
-                              className="neu-button h-9 w-9 min-h-0 rounded-2xl p-0 text-[var(--neu-danger)]"
+                              className="neu-button h-11 w-11 min-h-0 rounded-2xl p-0 text-[var(--neu-danger)]"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         </td>
@@ -1139,8 +1149,8 @@ export default function InmueblesPage() {
                   </div>
 
                   <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
-                    <div className="rounded-xl bg-[var(--neu-bg)]/60 p-2.5">
-                      <p className="font-semibold uppercase tracking-wider text-[10px] text-[var(--neu-text-secondary)]">
+                    <div className="neu-surface rounded-2xl p-3">
+                      <p className="font-semibold uppercase tracking-wider text-xs text-[var(--neu-text-secondary)]">
                         Registrado en sistema (Excel)
                       </p>
                       {sol.propietario_actual_email ? (
@@ -1155,8 +1165,8 @@ export default function InmueblesPage() {
                       )}
                     </div>
 
-                    <div className="rounded-xl bg-[var(--neu-bg)]/60 p-2.5">
-                      <p className="font-semibold uppercase tracking-wider text-[10px] text-[var(--neu-text-secondary)]">
+                    <div className="neu-surface rounded-2xl p-3">
+                      <p className="font-semibold uppercase tracking-wider text-xs text-[var(--neu-text-secondary)]">
                         Solicitante nuevo
                       </p>
                       <p className="mt-0.5 font-semibold text-[var(--neu-text-primary)] truncate">
@@ -1330,6 +1340,20 @@ export default function InmueblesPage() {
           </div>
         </div>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmRegenOpen}
+        onClose={() => setConfirmRegenOpen(false)}
+        onConfirm={async () => {
+          setConfirmRegenOpen(false);
+          await handleUpdateInvite({ regenerar: true });
+        }}
+        title="Regenerar Enlace de Invitación"
+        description="Al regenerar el código, el enlace anterior compartido en WhatsApp dejará de funcionar inmediatamente. ¿Deseas continuar?"
+        confirmLabel="Regenerar Código"
+        variant="destructive"
+        loading={updatingInvite}
+      />
     </div>
   );
 }

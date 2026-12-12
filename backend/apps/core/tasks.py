@@ -1,6 +1,9 @@
+import logging
+
 from celery import shared_task
 
 from apps.condominios.models import Condominio
+from apps.core.models import HistorialNotificacion
 from apps.finanzas.models import AvisoCobro
 from apps.pagos.models import Pago
 
@@ -12,6 +15,8 @@ from .notificaciones import (
     obtener_politica_cobranza,
 )
 
+logger = logging.getLogger(__name__)
+
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=30, max_retries=3)
 def notificar_avisos_periodo_task(self, periodo_id: str) -> dict:
@@ -21,14 +26,28 @@ def notificar_avisos_periodo_task(self, periodo_id: str) -> dict:
         .select_related("condominio", "inmueble__propietario", "inmueble__inquilino", "periodo")
         .prefetch_related("detalles")
     )
+    ya_enviados = set(
+        HistorialNotificacion.objects.filter(
+            aviso_cobro_id__in=[a.id for a in avisos],
+            tipo=HistorialNotificacion.Tipo.AVISO_EMITIDO,
+            estado=HistorialNotificacion.Estado.ENVIADO,
+        ).values_list("aviso_cobro_id", flat=True)
+    )
     adjuntar_pdf = True
     if avisos:
         politica = obtener_politica_cobranza(avisos[0].condominio)
         adjuntar_pdf = politica.adjuntar_pdf_aviso
     enviados = 0
+    errores = 0
     for aviso in avisos:
-        enviados += notificar_aviso_emitido(aviso, adjuntar_pdf=adjuntar_pdf)
-    return {"periodo_id": str(periodo_id), "enviados": enviados}
+        if aviso.id in ya_enviados:
+            continue
+        try:
+            enviados += notificar_aviso_emitido(aviso, adjuntar_pdf=adjuntar_pdf)
+        except Exception:
+            errores += 1
+            logger.exception("Error notificando aviso %s del periodo %s", aviso.id, periodo_id)
+    return {"periodo_id": str(periodo_id), "enviados": enviados, "errores": errores}
 
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=30, max_retries=3)

@@ -25,6 +25,7 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
@@ -60,25 +61,31 @@ export default function EstadisticasModularesPage() {
   const [configOpen, setConfigOpen] = useState(false);
   const [draftLayout, setDraftLayout] = useState<WidgetLayoutItem[]>([]);
   const [savingLayout, setSavingLayout] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get<EstadisticasResponse>("/estadisticas/widgets/");
+      const res = await api.get<EstadisticasResponse>("/estadisticas/widgets/", { signal });
+      if (signal?.aborted) return;
       setData(res.data);
       setDraftLayout(res.data.layout);
     } catch (err) {
+      if (axios.isCancel(err) || signal?.aborted) return;
       setError(extractErrorMessage(err, "No se pudieron cargar las estadísticas."));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [condoId]);
 
   useEffect(() => {
-    void loadData();
+    const controller = new AbortController();
+    setFeedback(null);
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   function moveItem(index: number, delta: -1 | 1) {
@@ -103,6 +110,7 @@ export default function EstadisticasModularesPage() {
 
   async function savePreferences() {
     setSavingLayout(true);
+    setSaveError(null);
     setFeedback(null);
     try {
       await api.put("/estadisticas/preferencias/", { layout: draftLayout });
@@ -110,7 +118,7 @@ export default function EstadisticasModularesPage() {
       setFeedback("Configuración de widgets guardada.");
       await loadData();
     } catch (err) {
-      setError(extractErrorMessage(err, "No se pudieron guardar las preferencias."));
+      setSaveError(extractErrorMessage(err, "No se pudieron guardar las preferencias."));
     } finally {
       setSavingLayout(false);
     }
@@ -522,6 +530,12 @@ export default function EstadisticasModularesPage() {
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-3">
+          {saveError && (
+            <div role="alert" className="neu-pressed flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{saveError}</span>
+            </div>
+          )}
           {draftLayout.map((item, idx) => {
             const meta = catalogoMap[item.id];
             return (

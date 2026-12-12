@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 import pytest
@@ -80,16 +81,25 @@ def test_fase18_enlace_unico_multi_vecino_regeneracion_aislamiento_y_alta_direct
     assert r_info.data["condominio_nombre"] == "Res. El Parque"
     assert len(r_info.data["inmuebles"]) == 3
 
-    # 2. Vecino 1 (correo precargado en inm_1) entra auto-aprobado con JWT inmediato
+    # 2. Vecino 1 (correo precargado en inm_1) recibe OTP por correo antes de activar cuenta y recibir JWT (B2)
+    mail.outbox.clear()
+    payload_v1 = {
+        "inmueble_id": str(inm_1.id),
+        "nombre_completo": "Vecino Uno",
+        "email": "vecino1@test.ve",
+        "password": PWD,
+        "telefono": "0414-1112233",
+    }
+    r_v1_otp = pub.post(f"/api/auth/unirse/{codigo_original}/", payload_v1, format="json")
+    assert r_v1_otp.status_code == 200, r_v1_otp.data
+    assert r_v1_otp.data["estado"] == "verificacion_requerida"
+    assert len(mail.outbox) == 1
+    match_otp = re.search(r"\b(\d{6})\b", mail.outbox[0].body)
+    assert match_otp is not None
+
     r_v1 = pub.post(
         f"/api/auth/unirse/{codigo_original}/",
-        {
-            "inmueble_id": str(inm_1.id),
-            "nombre_completo": "Vecino Uno",
-            "email": "vecino1@test.ve",
-            "password": PWD,
-            "telefono": "0414-1112233",
-        },
+        {**payload_v1, "codigo_otp": match_otp.group(1)},
         format="json",
     )
     assert r_v1.status_code == 201, r_v1.data

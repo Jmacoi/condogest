@@ -103,7 +103,7 @@ def consultar_fallback_bcv() -> dict[str, Decimal]:
     url = getattr(settings, "BCV_SCRAPING_URL", "https://www.bcv.org.ve/")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     ctx = ssl.create_default_context()
-    if not getattr(settings, "BCV_VERIFY_SSL", False):
+    if not getattr(settings, "BCV_VERIFY_SSL", True):
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
 

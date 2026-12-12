@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from apps.condominios.models import Inmueble
@@ -157,13 +157,25 @@ def _morosidad_widget(condominio) -> dict:
     agg = avisos.aggregate(facturado=Sum("monto_total_base"), pagado=Sum("monto_pagado_base"))
     facturado = q2(agg["facturado"] or Decimal("0"))
     pagado = q2(agg["pagado"] or Decimal("0"))
-    deuda = q2(facturado - pagado)
-    pct = q2((deuda / facturado) * Decimal("100")) if facturado > 0 else Decimal("0.00")
+    deuda_inicial = q2(
+        Inmueble.objects.filter(condominio=condominio).aggregate(s=Sum("deuda_inicial_base"))["s"] or Decimal("0")
+    )
+    deuda = q2((facturado - pagado) + deuda_inicial)
+    denominador = q2(facturado + deuda_inicial)
+    pct = q2((deuda / denominador) * Decimal("100")) if denominador > 0 else Decimal("0.00")
 
     total_inm = Inmueble.objects.filter(condominio=condominio).count()
-    morosos = avisos.filter(
-        estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]
-    ).values("inmueble_id").distinct().count()
+    con_aviso_ids = set(
+        avisos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]).values_list(
+            "inmueble_id", flat=True
+        )
+    )
+    manuales_ids = set(
+        Inmueble.objects.filter(condominio=condominio)
+        .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
+        .values_list("id", flat=True)
+    )
+    morosos = len(con_aviso_ids | manuales_ids)
     return {
         "facturado_total_base": f"{facturado:.2f}",
         "deuda_total_base": f"{deuda:.2f}",
@@ -197,14 +209,18 @@ def _facturado_vs_recaudado_widget(condominio) -> list[dict]:
         .order_by("-anio", "-mes")[:12]
     )
     periodos.reverse()
+    aggs = {
+        row["periodo_id"]: row
+        for row in AvisoCobro.objects.filter(periodo_id__in=[p.id for p in periodos])
+        .exclude(estado=AvisoCobro.Estado.ANULADO)
+        .values("periodo_id")
+        .annotate(facturado=Sum("monto_total_base"), recaudado=Sum("monto_pagado_base"))
+    }
     serie = []
     for p in periodos:
-        agg = AvisoCobro.objects.filter(periodo=p).exclude(estado=AvisoCobro.Estado.ANULADO).aggregate(
-            facturado=Sum("monto_total_base"),
-            recaudado=Sum("monto_pagado_base"),
-        )
-        f = q2(agg["facturado"] or Decimal("0"))
-        r = q2(agg["recaudado"] or Decimal("0"))
+        agg = aggs.get(p.id, {})
+        f = q2(agg.get("facturado") or Decimal("0"))
+        r = q2(agg.get("recaudado") or Decimal("0"))
         serie.append({
             "periodo": f"{p.mes:02d}/{p.anio}",
             "facturado_base": f"{f:.2f}",
@@ -262,28 +278,23 @@ def _morosidad_por_categoria_widget(condominio) -> dict:
 
 
 def _metodos_pago_widget(condominio) -> list[dict]:
-    pagos = Pago.objects.filter(condominio=condominio, estado=Pago.Estado.APROBADO)
-    totales: dict[str, dict] = {}
     labels = dict(Pago.Metodo.choices)
-    gran_total = Decimal("0")
-    for p in pagos:
-        entry = totales.setdefault(
-            p.metodo,
-            {"metodo": p.metodo, "label": labels.get(p.metodo, p.metodo), "total": Decimal("0"), "cantidad": 0},
-        )
-        entry["total"] += p.monto_equivalente_base
-        entry["cantidad"] += 1
-        gran_total += p.monto_equivalente_base
+    agrupados = list(
+        Pago.objects.filter(condominio=condominio, estado=Pago.Estado.APROBADO)
+        .values("metodo")
+        .annotate(total=Sum("monto_equivalente_base"), cantidad=Count("id"))
+    )
+    gran_total = sum((row["total"] or Decimal("0") for row in agrupados), Decimal("0"))
 
     filas = []
-    for item in totales.values():
-        t = q2(item["total"])
+    for row in agrupados:
+        t = q2(row["total"] or Decimal("0"))
         pct = q2((t / gran_total) * Decimal("100")) if gran_total > 0 else Decimal("0.00")
         filas.append({
-            "metodo": item["metodo"],
-            "label": item["label"],
+            "metodo": row["metodo"],
+            "label": labels.get(row["metodo"], row["metodo"]),
             "total_base": f"{t:.2f}",
-            "cantidad": item["cantidad"],
+            "cantidad": int(row["cantidad"] or 0),
             "porcentaje": f"{pct:.2f}",
         })
     filas.sort(key=lambda x: Decimal(x["total_base"]), reverse=True)
