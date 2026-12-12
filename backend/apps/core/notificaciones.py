@@ -51,6 +51,31 @@ def enviar_correo(
     remitente = getattr(settings, "DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>")
     adjuntos = adjuntos or []
 
+    if provider == "gmail_webhook":
+        webhook_url = getattr(settings, "GMAIL_WEBHOOK_URL", "").strip()
+        webhook_token = getattr(settings, "GMAIL_WEBHOOK_TOKEN", "").strip()
+        if not webhook_url:
+            raise ValueError("GMAIL_WEBHOOK_URL no está configurado.")
+        sender_name, _ = parseaddr(remitente)
+        payload = {
+            "token": webhook_token,
+            "name": sender_name or "CondoGest",
+            "to": ",".join(destinos),
+            "subject": asunto,
+            "text": texto,
+            "html": html,
+            "attachments": [
+                {
+                    "filename": nombre,
+                    "mimeType": mimetype,
+                    "content": base64.b64encode(contenido).decode("ascii"),
+                }
+                for nombre, contenido, mimetype in adjuntos
+            ],
+        }
+        _post_json(webhook_url, {}, payload)
+        return len(destinos)
+
     if provider == "brevo":
         api_key = getattr(settings, "BREVO_API_KEY", "")
         if not api_key:
