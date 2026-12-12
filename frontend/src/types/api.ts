@@ -624,3 +624,42 @@ export interface MovimientoFondoReserva {
   registrado_por_nombre: string;
   creado_en: string;
 }
+
+export interface Proveedor {
+  id: string;
+  nombre: string;
+  rif_o_documento: string;
+  categoria: string;
+  telefono: string;
+  email: string;
+  datos_pago: string;
+  activo: boolean;
+  facturas_pendientes: number;
+  saldo_pendiente_base: string;
+  creado_en: string;
+}
+
+export interface FacturaProveedor {
+  id: string;
+  proveedor: string;
+  proveedor_nombre: string;
+  proveedor_categoria: string;
+  numero_factura: string;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  dias_para_vencer: number | null;
+  concepto: string;
+  moneda_original: MonedaOriginal;
+  monto_original: string;
+  tasa_aplicada: string;
+  monto_equivalente_base: string;
+  estado: "pendiente" | "pagada" | "anulada";
+  fecha_pago: string | null;
+  referencia_pago: string;
+  motivo_anulacion: string;
+  archivo_factura_url: string | null;
+  gasto: string | null;
+  movimiento_cuenta: string | null;
+  registrado_por_nombre: string;
+  creado_en: string;
+}

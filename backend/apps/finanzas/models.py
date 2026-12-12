@@ -2,6 +2,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
+from apps.core.crypto import EncryptedCharField, EncryptedTextField
 from apps.core.models import NoDeleteModel, TenantModel, TimeStampedModel
 
 
@@ -188,4 +189,58 @@ class MovimientoFondoReserva(NoDeleteModel, TenantModel):
         ordering = ["-fecha", "-creado_en"]
         indexes = [
             models.Index(fields=["condominio", "estado", "fecha"]),
+        ]
+
+
+class Proveedor(TenantModel):
+    nombre = models.CharField(max_length=150)
+    rif_o_documento = EncryptedCharField(blank=True, default="")
+    categoria = models.CharField(max_length=80, blank=True, default="")
+    telefono = EncryptedCharField(blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    datos_pago = EncryptedTextField(blank=True, default="")
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-activo", "nombre"]
+        indexes = [models.Index(fields=["condominio", "activo"])]
+
+    def __str__(self):
+        return self.nombre
+
+
+class FacturaProveedor(NoDeleteModel, TenantModel):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        PAGADA = "pagada", "Pagada"
+        ANULADA = "anulada", "Anulada"
+
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT, related_name="facturas")
+    numero_factura = models.CharField(max_length=60)
+    fecha_emision = models.DateField()
+    fecha_vencimiento = models.DateField()
+    concepto = models.CharField(max_length=255)
+    moneda_original = models.CharField(
+        max_length=3, choices=MovimientoCuenta.MonedaOriginal.choices, default=MovimientoCuenta.MonedaOriginal.USD
+    )
+    monto_original = models.DecimalField(max_digits=14, decimal_places=2)
+    tasa_aplicada = models.DecimalField(max_digits=12, decimal_places=6, default=Decimal("1.000000"))
+    monto_equivalente_base = models.DecimalField(max_digits=12, decimal_places=2)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PENDIENTE)
+    fecha_pago = models.DateField(null=True, blank=True)
+    referencia_pago = models.CharField(max_length=80, blank=True, default="")
+    motivo_anulacion = models.CharField(max_length=255, blank=True, default="")
+    archivo_factura_url = models.URLField(max_length=1000, null=True, blank=True)
+    gasto = models.ForeignKey(
+        Gasto, null=True, blank=True, on_delete=models.PROTECT, related_name="facturas_proveedor"
+    )
+    movimiento_cuenta = models.ForeignKey(
+        MovimientoCuenta, null=True, blank=True, on_delete=models.PROTECT, related_name="facturas_proveedor"
+    )
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["estado", "fecha_vencimiento", "-creado_en"]
+        indexes = [
+            models.Index(fields=["condominio", "estado", "fecha_vencimiento"]),
         ]
