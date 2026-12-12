@@ -106,7 +106,15 @@ export default function LoginPage() {
               </div>
 
               <div>
-                <Label htmlFor="password">Contraseña</Label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <Label htmlFor="password" className="mb-0">Contraseña</Label>
+                  <Link
+                    href="/recuperar-password"
+                    className="text-xs font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </Link>
+                </div>
                 <div className="relative">
                   <Lock
                     className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--neu-text-secondary)]"

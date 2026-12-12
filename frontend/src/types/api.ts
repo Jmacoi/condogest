@@ -85,6 +85,7 @@ export interface Inmueble {
   moroso_manual?: boolean;
   propietario_email: string;
   propietario_nombre: string;
+  propietario_telefono?: string;
   inquilino_email: string | null;
   deuda_base: string;
   es_moroso?: boolean;
@@ -530,3 +531,24 @@ export interface UnirseInfoResponse {
   }>;
 }
 
+
+export interface AuditLogItem {
+  id: string;
+  fecha_hora: string;
+  usuario_email: string;
+  usuario_nombre: string;
+  tabla_afectada: string;
+  registro_id: string;
+  accion: string;
+  datos_anteriores: Record<string, unknown> | null;
+  datos_nuevos: Record<string, unknown> | null;
+}
+
+export interface AuditLogResponse {
+  count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  acciones_disponibles: string[];
+  results: AuditLogItem[];
+}

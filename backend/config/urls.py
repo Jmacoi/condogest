@@ -76,6 +76,7 @@ urlpatterns = [
         name="swagger",
     ),
     path("api/reportes/", include("apps.reportes.urls")),
+    path("api/", include("apps.core.urls")),
     path("api/", include("apps.condominios.urls")),
     path("api/", include("apps.finanzas.urls")),
     path("api/", include("apps.pagos.urls")),

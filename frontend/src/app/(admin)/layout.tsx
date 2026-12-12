@@ -13,6 +13,7 @@ import {
   MailWarning,
   FileSpreadsheet,
   ShieldCheck,
+  History,
   MessageSquareText,
   Briefcase,
   LogOut,
@@ -22,6 +23,7 @@ import {
   Smartphone,
   Sparkles,
   Settings2,
+  UserCircle2,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { cn, isAdminRole, ROL_LABELS } from "@/lib/format";
@@ -29,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { CrearCondominioForm, CrearCondominioModal } from "@/components/condominio/crear-condominio-modal";
 import { EditarCondominioModal } from "@/components/condominio/editar-condominio-modal";
+import { MiPerfilModal } from "@/components/usuario/mi-perfil-modal";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -40,6 +43,7 @@ const NAV_ITEMS = [
   { href: "/morosidad", label: "Cobranza Morosos", icon: MailWarning },
   { href: "/comunidad", label: "Comunidad y Buzón", icon: MessageSquareText },
   { href: "/reportes", label: "Reportes PDF / Excel", icon: FileSpreadsheet },
+  { href: "/auditoria", label: "Auditoría", icon: History },
   { href: "/plan", label: "Plan y Seguridad", icon: ShieldCheck },
 ];
 
@@ -50,6 +54,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [createCondoOpen, setCreateCondoOpen] = useState(false);
   const [editCondoOpen, setEditCondoOpen] = useState(false);
+  const [perfilOpen, setPerfilOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -176,14 +181,25 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <p className="text-xs text-[var(--neu-text-secondary)] truncate">{user.email}</p>
             <div className="mt-2.5 flex items-center justify-between gap-2">
               <Badge variant="info">{ROL_LABELS[activeMembresia.rol]}</Badge>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-danger)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Salir
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPerfilOpen(true)}
+                  title="Mi Perfil y Seguridad"
+                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
+                >
+                  <UserCircle2 className="h-3.5 w-3.5" />
+                  Perfil
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-danger)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Salir
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -235,7 +251,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 );
               })}
             </nav>
-            <div className="p-4 space-y-3">
+            <div className="p-4 space-y-2.5">
               <Link
                 href="/portal"
                 onClick={() => setMobileMenuOpen(false)}
@@ -244,6 +260,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <Smartphone className="h-4 w-4 shrink-0" />
                 <span>Ver Portal Residente</span>
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setPerfilOpen(true);
+                }}
+                className="neu-button w-full text-sm"
+              >
+                <UserCircle2 className="h-4 w-4" />
+                Mi Perfil y Seguridad
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -384,6 +411,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         onClose={() => setEditCondoOpen(false)}
         onDeleted={() => router.replace("/dashboard")}
       />
+      <MiPerfilModal open={perfilOpen} onClose={() => setPerfilOpen(false)} />
     </div>
   );
 }

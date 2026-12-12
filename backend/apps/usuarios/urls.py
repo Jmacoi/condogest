@@ -21,11 +21,13 @@ from apps.core.notificaciones import _wrap_html, enviar_correo_condominio
 
 from .demo import crear_entorno_demo
 from .models import MiembroCondominio, Rol, SolicitudAccesoResidente, Usuario
-from .throttles import RegisterRateThrottle, UnirseGetRateThrottle
+from .throttles import LoginRateThrottle, RegisterRateThrottle, UnirseGetRateThrottle
 from .verificacion import (
+    enviar_codigo_recuperacion,
     enviar_codigo_verificacion,
     segundos_cooldown_restantes,
     verificar_codigo_otp,
+    verificar_codigo_recuperacion,
 )
 
 logger = logging.getLogger(__name__)
@@ -475,11 +477,175 @@ class UnirseCondominioView(APIView):
             )
 
 
+class PasswordResetSolicitarView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [LoginRateThrottle]
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        if not email or "@" not in email:
+            return Response(
+                {"detail": "Ingresa un correo electrónico válido."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = Usuario.objects.filter(email__iexact=email, is_active=True).first()
+        if user is not None:
+            try:
+                enviar_codigo_recuperacion(user)
+            except Exception:
+                logger.exception("Error enviando código de recuperación a %s", user.email)
+
+        # Respuesta neutra para no revelar si el correo existe
+        return Response(
+            {
+                "detail": (
+                    "Si el correo está registrado en CondoGest, recibirás un código de 6 dígitos "
+                    "para restablecer tu contraseña."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmarSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    codigo = serializers.CharField(max_length=10)
+    new_password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+
+class PasswordResetConfirmarView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [LoginRateThrottle]
+
+    def post(self, request):
+        ser = PasswordResetConfirmarSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+
+        user = Usuario.objects.filter(email__iexact=v["email"], is_active=True).first()
+        if user is None:
+            return Response(
+                {"detail": "El código ha expirado o es inválido. Solicita uno nuevo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_password(v["new_password"], user=user)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            verificar_codigo_recuperacion(user, v["codigo"])
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(v["new_password"])
+        update_fields = ["password"]
+        if not user.email_verificado:
+            user.email_verificado = True
+            update_fields.append("email_verificado")
+        user.save(update_fields=update_fields)
+
+        return Response(
+            {"detail": "Contraseña actualizada correctamente. Ya puedes iniciar sesión."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PerfilUsuarioSerializer(serializers.Serializer):
+    nombre_completo = serializers.CharField(max_length=150, required=False)
+    telefono = serializers.CharField(max_length=40, required=False, allow_blank=True)
+
+    def validate_nombre_completo(self, value: str) -> str:
+        nombre = value.strip()
+        if len(nombre) < 2:
+            raise serializers.ValidationError("Ingresa tu nombre completo (mínimo 2 caracteres).")
+        return nombre
+
+    def validate_telefono(self, value: str) -> str:
+        return value.strip()
+
+
+class PerfilUsuarioView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        ser = PerfilUsuarioSerializer(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        user = request.user
+        update_fields = []
+        if "nombre_completo" in v:
+            user.nombre_completo = v["nombre_completo"]
+            update_fields.append("nombre_completo")
+        if "telefono" in v:
+            user.telefono = v["telefono"]
+            update_fields.append("telefono")
+        if update_fields:
+            user.save(update_fields=update_fields)
+        return Response(
+            {
+                "detail": "Perfil actualizado correctamente.",
+                "usuario": _serialize_me(user),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CambiarPasswordSerializer(serializers.Serializer):
+    password_actual = serializers.CharField(write_only=True)
+    password_nueva = serializers.CharField(write_only=True, min_length=8)
+
+
+class CambiarPasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        ser = CambiarPasswordSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        user = request.user
+
+        if not user.check_password(v["password_actual"]):
+            return Response(
+                {"detail": "La contraseña actual es incorrecta."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if v["password_actual"] == v["password_nueva"]:
+            return Response(
+                {"detail": "La nueva contraseña debe ser diferente a la actual."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_password(v["password_nueva"], user=user)
+        except DjangoValidationError as exc:
+            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(v["password_nueva"])
+        user.save(update_fields=["password"])
+        return Response(
+            {"detail": "Contraseña actualizada correctamente."},
+            status=status.HTTP_200_OK,
+        )
+
+
 urlpatterns = [
     path("me/", MeView.as_view(), name="auth-me"),
     path("registro/", RegistroView.as_view(), name="auth-registro"),
     path("verificar-correo/", VerificarCorreoView.as_view(), name="auth-verificar-correo"),
     path("reenviar-verificacion/", ReenviarVerificacionView.as_view(), name="auth-reenviar-verificacion"),
+    path("password-reset/solicitar/", PasswordResetSolicitarView.as_view(), name="auth-password-reset-solicitar"),
+    path("password-reset/confirmar/", PasswordResetConfirmarView.as_view(), name="auth-password-reset-confirmar"),
+    path("perfil/", PerfilUsuarioView.as_view(), name="auth-perfil"),
+    path("cambiar-password/", CambiarPasswordView.as_view(), name="auth-cambiar-password"),
     path("unirse/<str:codigo>/", UnirseCondominioView.as_view(), name="auth-unirse"),
 ]
 

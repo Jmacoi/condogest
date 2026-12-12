@@ -3,16 +3,18 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, LogOut, ChevronDown, LayoutDashboard, Menu, X, Home } from "lucide-react";
+import { Building2, LogOut, ChevronDown, LayoutDashboard, Menu, X, Home, UserCircle2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminRole, ROL_LABELS } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { MiPerfilModal } from "@/components/usuario/mi-perfil-modal";
 
 export default function ResidenteLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, activeMembresia, setActiveCondominioId, logout } = useAuth();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [perfilOpen, setPerfilOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -135,7 +137,18 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
               </div>
             </div>
 
-            <div className="p-4">
+            <div className="p-4 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setPerfilOpen(true);
+                }}
+                className="neu-button w-full text-sm"
+              >
+                <UserCircle2 className="h-4 w-4" />
+                Mi Perfil y Seguridad
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -198,6 +211,15 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
 
           <div className="flex items-center gap-2.5 shrink-0">
             <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setPerfilOpen(true)}
+              aria-label="Mi Perfil y Seguridad"
+              className="hidden sm:inline-flex neu-button min-h-10 px-3 py-1.5 text-xs"
+            >
+              <UserCircle2 className="h-4 w-4" />
+              <span>Perfil</span>
+            </button>
             {canAccessAdmin && (
               <Link
                 href="/dashboard"
@@ -221,6 +243,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
       </div>
 
       <main className="mx-auto w-full max-w-2xl px-3.5 pt-5 sm:px-4">{children}</main>
+      <MiPerfilModal open={perfilOpen} onClose={() => setPerfilOpen(false)} />
     </div>
   );
 }

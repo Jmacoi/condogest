@@ -21,16 +21,18 @@ import {
   Pause,
   Play,
   Trash2,
+  MessageCircle,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatMoney, TIPO_GRUPO_LABELS, TIPO_UNIDAD_LABELS } from "@/lib/format";
+import { buildWhatsAppCobranzaUrl, formatMoney, TIPO_GRUPO_LABELS, TIPO_UNIDAD_LABELS } from "@/lib/format";
 import type {
   EstadoOcupacion,
   GrupoInmueble,
   Inmueble,
   SolicitudAccesoResidente,
+  TasasSnapshot,
   TipoGrupoInmueble,
   TipoUnidad,
   UsuarioMe,
@@ -51,6 +53,7 @@ export default function InmueblesPage() {
   const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
   const [grupos, setGrupos] = useState<GrupoInmueble[]>([]);
   const [solicitudes, setSolicitudes] = useState<SolicitudAccesoResidente[]>([]);
+  const [tasas, setTasas] = useState<TasasSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterGrupo, setFilterGrupo] = useState("");
@@ -128,17 +131,19 @@ export default function InmueblesPage() {
       if (filterGrupo) params.set("grupo", filterGrupo);
       if (filterTipo) params.set("tipo_unidad", filterTipo);
       const qStr = params.toString() ? `?${params.toString()}` : "";
-      const [iRes, gRes, sRes] = await Promise.all([
+      const [iRes, gRes, sRes, tRes] = await Promise.all([
         api.get<Inmueble[]>(`/inmuebles/${qStr}`, { signal }),
         api.get<GrupoInmueble[]>("/grupos-inmuebles/", { signal }),
         api
           .get<SolicitudAccesoResidente[]>("/residentes/solicitudes/?estado=pendiente", { signal })
           .catch(() => ({ data: [] as SolicitudAccesoResidente[] })),
+        api.get<TasasSnapshot>("/tasas/hoy/", { signal }).catch(() => ({ data: null as TasasSnapshot | null })),
       ]);
       if (signal?.aborted) return;
       setInmuebles(iRes.data);
       setGrupos(gRes.data);
       setSolicitudes(sRes.data);
+      setTasas(tRes.data);
     } catch (err) {
       if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los inmuebles.") });
@@ -660,6 +665,30 @@ export default function InmueblesPage() {
                             <Badge variant={esMoroso ? "danger" : "success"}>
                               {esMoroso ? "Moroso" : "Solvente"}
                             </Badge>
+                            {esMoroso && (
+                              <a
+                                href={buildWhatsAppCobranzaUrl({
+                                  condominioNombre: condo?.nombre ?? "Condominio",
+                                  unidad: `${inm.grupo_nombre || inm.torre_o_zona ? `${inm.grupo_nombre || inm.torre_o_zona} ` : ""}${inm.identificador}`,
+                                  propietarioNombre: inm.propietario_nombre,
+                                  deudaBase: inm.deuda_base,
+                                  monedaBase: base,
+                                  tasas,
+                                  telefono: inm.propietario_telefono,
+                                })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={
+                                  inm.propietario_telefono
+                                    ? `Cobrar por WhatsApp (${inm.propietario_telefono})`
+                                    : "Enviar recordatorio por WhatsApp"
+                                }
+                                aria-label={`Cobrar por WhatsApp a ${inm.identificador}`}
+                                className="neu-button h-11 w-11 min-h-0 rounded-2xl p-0 text-[var(--neu-accent)]"
+                              >
+                                <MessageCircle className="h-4 w-4" />
+                              </a>
+                            )}
                             <button
                               type="button"
                               onClick={() => openEditModal(inm)}

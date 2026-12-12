@@ -9,16 +9,18 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
+  MessageCircle,
 } from "lucide-react";
 import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatMoney } from "@/lib/format";
+import { buildWhatsAppCobranzaUrl, formatMoney } from "@/lib/format";
 import type {
   HistorialNotificacion,
   Inmueble,
   NotificarMorososResult,
   PoliticaCobranza,
+  TasasSnapshot,
 } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,11 +39,13 @@ const TIPO_NOTIF_LABELS: Record<HistorialNotificacion["tipo"], string> = {
 export default function CobranzaMorososPage() {
   const { activeMembresia } = useAuth();
   const condoId = activeMembresia?.condominio.id;
+  const condoNombre = activeMembresia?.condominio.nombre ?? "Condominio";
   const base = activeMembresia?.condominio.moneda_base ?? "USD";
 
   const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
   const [politica, setPolitica] = useState<PoliticaCobranza | null>(null);
   const [historial, setHistorial] = useState<HistorialNotificacion[]>([]);
+  const [tasas, setTasas] = useState<TasasSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingPolitica, setSavingPolitica] = useState(false);
   const [sendingKey, setSendingKey] = useState<string | null>(null);
@@ -52,15 +56,17 @@ export default function CobranzaMorososPage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const [iRes, pRes, hRes] = await Promise.all([
+      const [iRes, pRes, hRes, tRes] = await Promise.all([
         api.get<Inmueble[]>("/inmuebles/", { signal }),
         api.get<PoliticaCobranza>("/morosidad/politica/", { signal }),
         api.get<HistorialNotificacion[]>("/morosidad/historial/", { signal }),
+        api.get<TasasSnapshot>("/tasas/hoy/", { signal }).catch(() => ({ data: null as TasasSnapshot | null })),
       ]);
       if (signal?.aborted) return;
       setInmuebles(iRes.data);
       setPolitica(pRes.data);
       setHistorial(hRes.data);
+      setTasas(tRes.data);
     } catch (err) {
       if (axios.isCancel(err) || signal?.aborted) return;
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar el módulo de cobranza.") });
@@ -193,10 +199,32 @@ export default function CobranzaMorososPage() {
                         {inm.propietario_nombre || inm.propietario_email} ({inm.propietario_email})
                       </p>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-sm font-bold tabular-nums text-[var(--neu-danger)]">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold tabular-nums text-[var(--neu-danger)] mr-1">
                         {formatMoney(inm.deuda_base, base)}
                       </span>
+                      <a
+                        href={buildWhatsAppCobranzaUrl({
+                          condominioNombre: condoNombre,
+                          unidad: `${inm.grupo_nombre || inm.torre_o_zona ? `${inm.grupo_nombre || inm.torre_o_zona} ` : ""}${inm.identificador}`,
+                          propietarioNombre: inm.propietario_nombre,
+                          deudaBase: inm.deuda_base,
+                          monedaBase: base,
+                          tasas,
+                          telefono: inm.propietario_telefono,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={
+                          inm.propietario_telefono
+                            ? `Enviar cobranza por WhatsApp a ${inm.propietario_telefono}`
+                            : "Abrir WhatsApp con mensaje prellenado"
+                        }
+                        className="neu-button min-h-9 px-3 py-1.5 text-xs font-semibold text-[var(--neu-accent)]"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        WhatsApp
+                      </a>
                       <Button
                         size="sm"
                         variant="outline"

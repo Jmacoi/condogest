@@ -123,3 +123,49 @@ export function estimarEquivalenteBase(
   };
 }
 
+/**
+ * Construye enlace wa.me con mensaje prellenado de cobranza (unidad, deuda en moneda base + Bs. BCV y enlace al portal).
+ */
+export function buildWhatsAppCobranzaUrl(params: {
+  condominioNombre: string;
+  unidad: string;
+  propietarioNombre?: string;
+  deudaBase: string | number;
+  monedaBase: MonedaBase;
+  tasas?: TasasSnapshot | null;
+  telefono?: string | null;
+  portalUrl?: string;
+}): string {
+  const { condominioNombre, unidad, propietarioNombre, deudaBase, monedaBase, tasas, telefono, portalUrl } = params;
+  const deudaNum = Number(deudaBase ?? 0);
+  const montoStr = formatMoney(deudaNum, monedaBase);
+
+  let bsFragment = "";
+  const tasaStr = monedaBase === "EUR" ? tasas?.eur_ves : tasas?.usd_ves;
+  const tasaNum = Number(tasaStr ?? 0);
+  if (Number.isFinite(tasaNum) && tasaNum > 0 && deudaNum > 0) {
+    bsFragment = ` (equiv. ${formatMoney(deudaNum * tasaNum, "VES")} a tasa BCV ${formatRate(tasaNum)})`;
+  }
+
+  const saludo = propietarioNombre ? `Hola ${propietarioNombre},` : "Estimado(a) propietario(a),";
+  const link = portalUrl || (typeof window !== "undefined" ? `${window.location.origin}/portal` : "");
+  const mensaje = [
+    saludo,
+    `Le recordamos desde la administración de ${condominioNombre} que la unidad ${unidad} presenta un saldo pendiente de ${montoStr}${bsFragment}.`,
+    link ? `Puede consultar su aviso y reportar su pago en el portal: ${link}` : "",
+    "¡Muchas gracias!",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  let digits = (telefono || "").replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = `58${digits.slice(1)}`;
+  } else if (digits.length === 10 && digits.startsWith("4")) {
+    digits = `58${digits}`;
+  }
+
+  const encoded = encodeURIComponent(mensaje);
+  return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+

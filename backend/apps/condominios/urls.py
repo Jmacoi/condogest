@@ -157,6 +157,7 @@ class GrupoInmuebleViewSet(viewsets.ViewSet):
 class InmuebleSerializer(serializers.ModelSerializer):
     propietario_email = serializers.SerializerMethodField()
     propietario_nombre = serializers.SerializerMethodField()
+    propietario_telefono = serializers.SerializerMethodField()
     inquilino_email = serializers.SerializerMethodField()
     grupo_nombre = serializers.SerializerMethodField()
     deuda_base = serializers.SerializerMethodField()
@@ -179,6 +180,7 @@ class InmuebleSerializer(serializers.ModelSerializer):
             "moroso_manual",
             "propietario_email",
             "propietario_nombre",
+            "propietario_telefono",
             "inquilino_email",
             "deuda_base",
             "es_moroso",
@@ -189,6 +191,9 @@ class InmuebleSerializer(serializers.ModelSerializer):
 
     def get_propietario_nombre(self, obj) -> str:
         return obj.propietario.nombre_completo if obj.propietario_id else ""
+
+    def get_propietario_telefono(self, obj) -> str:
+        return obj.propietario.telefono if obj.propietario_id else ""
 
     def get_inquilino_email(self, obj) -> str | None:
         return obj.inquilino.email if obj.inquilino_id else None
