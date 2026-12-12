@@ -1,12 +1,15 @@
+import hashlib
+import hmac
 import logging
 import secrets
 from decimal import Decimal
 from html import escape
 
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import ProtectedError, Q
 from django.http import HttpResponse
 from django.urls import path
 from django.utils import timezone
@@ -19,8 +22,9 @@ from rest_framework.routers import DefaultRouter
 from rest_framework.views import APIView
 
 from apps.core.audit import registrar_auditoria
+from apps.core.models import HistorialNotificacion
 from apps.core.money import ServicioError, q2
-from apps.core.notificaciones import _portal_url, _wrap_html, enviar_correo_condominio
+from apps.core.notificaciones import _portal_url, _wrap_html, enviar_correo, enviar_correo_condominio
 from apps.finanzas.models import AvisoCobro
 from apps.finanzas.services import _ids_grupo_y_descendientes
 from apps.suscripciones.models import PlanSuscripcion, SuscripcionCondominio
@@ -394,6 +398,45 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 condominio_id=request.condominio.id,
             )
         return Response(InmuebleSerializer(inmueble).data, status=status.HTTP_200_OK)
+
+    def destroy(self, request, pk=None):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            return Response(
+                {"detail": "Solo administradores pueden eliminar inmuebles."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=pk)
+        if inmueble.avisos.exists() or inmueble.pagos.exists():
+            return Response(
+                {
+                    "detail": (
+                        "No se puede eliminar este inmueble porque ya tiene avisos de cobro o pagos "
+                        "en el historial contable. Puedes editarlo y marcarlo como 'Sin inquilino'."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        label = str(inmueble)
+        antes = {"identificador": inmueble.identificador, "torre_o_zona": inmueble.torre_o_zona, "alicuota": str(inmueble.alicuota)}
+        try:
+            with transaction.atomic():
+                SolicitudAccesoResidente.objects.filter(inmueble=inmueble).delete()
+                HistorialNotificacion.objects.filter(inmueble=inmueble).update(inmueble=None)
+                registrar_auditoria(
+                    request.user,
+                    inmueble,
+                    "eliminar_inmueble",
+                    antes,
+                    None,
+                    condominio_id=request.condominio.id,
+                )
+                inmueble.delete()
+        except ProtectedError:
+            return Response(
+                {"detail": "Este inmueble tiene registros asociados y no puede eliminarse físicamente."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"detail": f"Inmueble '{label}' eliminado correctamente."}, status=status.HTTP_200_OK)
 
 
 class ImportarInmueblesView(APIView):
@@ -1075,6 +1118,175 @@ class CrearResidenteDirectoView(APIView):
         )
 
 
+def _delete_condo_otp_key(user_id, condo_id) -> str:
+    return f"del_condo_otp:{user_id}:{condo_id}"
+
+
+def _delete_condo_cd_key(user_id, condo_id) -> str:
+    return f"del_condo_cd:{user_id}:{condo_id}"
+
+
+def _hash_otp_code(code: str) -> str:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+class SolicitarEliminacionCondominioView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        miembro = (
+            MiembroCondominio.objects.select_related("condominio")
+            .filter(
+                usuario=request.user,
+                condominio_id=pk,
+                activo=True,
+                condominio__activo=True,
+                rol__in=WRITE_ADMIN_ROLES,
+            )
+            .first()
+        )
+        if miembro is None:
+            return Response(
+                {"detail": "Solo administradores de este condominio pueden solicitar su eliminación."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        condo = miembro.condominio
+        cd_key = _delete_condo_cd_key(request.user.id, condo.id)
+        if cache.get(cd_key):
+            return Response(
+                {"detail": "Debes esperar unos segundos antes de solicitar otro código."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        codigo = f"{secrets.randbelow(1_000_000):06d}"
+        cache.set(
+            _delete_condo_otp_key(request.user.id, condo.id),
+            {"hash": _hash_otp_code(codigo), "intentos": 0},
+            timeout=600,
+        )
+        cache.set(cd_key, "1", timeout=60)
+
+        asunto = f"[Seguridad CondoGest] Código para eliminar {condo.nombre}"
+        texto = (
+            f"Hola {request.user.nombre_completo or request.user.email},\n\n"
+            f"Solicitaste eliminar el condominio '{condo.nombre}' (RIF: {condo.rif}).\n"
+            f"Tu código de seguridad de 6 dígitos es: {codigo}\n\n"
+            "Este código vence en 10 minutos. Si no solicitaste esta acción, ignora este correo.\n"
+        )
+        cuerpo = (
+            f"<p>Hola <strong>{escape(request.user.nombre_completo or request.user.email)}</strong>,</p>"
+            f"<p>Solicitaste eliminar el condominio <strong>{escape(condo.nombre)}</strong> "
+            f"(RIF: {escape(condo.rif)}).</p>"
+            "<p>Ingresa el siguiente código de seguridad de 6 dígitos para confirmar:</p>"
+            "<div style='margin:16px 0;padding:16px;text-align:center;background:#fef2f2;"
+            "border-radius:12px;font-size:28px;font-weight:800;letter-spacing:8px;color:#b91c1c;'>"
+            f"{codigo}</div>"
+            "<p style='font-size:12px;color:#64748b;'>El código vence en 10 minutos. "
+            "Si no realizaste esta solicitud, ignora este correo.</p>"
+        )
+        try:
+            enviar_correo(
+                [request.user.email],
+                asunto,
+                texto,
+                _wrap_html("Confirmación de Eliminación", condo.nombre, cuerpo),
+            )
+        except Exception as exc:
+            logger.exception("Error enviando OTP de eliminación para condominio %s", condo.id)
+            return Response(
+                {"detail": f"No se pudo enviar el código de seguridad por correo: {exc}"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            {
+                "detail": f"Enviamos un código de seguridad de 6 dígitos a {request.user.email}.",
+                "cooldown_seconds": 60,
+            }
+        )
+
+
+class EliminarCondominioView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from apps.usuarios.urls import _serialize_me
+
+        miembro = (
+            MiembroCondominio.objects.select_related("condominio")
+            .filter(
+                usuario=request.user,
+                condominio_id=pk,
+                activo=True,
+                condominio__activo=True,
+                rol__in=WRITE_ADMIN_ROLES,
+            )
+            .first()
+        )
+        if miembro is None:
+            return Response(
+                {"detail": "Solo administradores de este condominio pueden eliminarlo."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        condo = miembro.condominio
+        codigo = str(request.data.get("codigo") or "").strip()
+        if not codigo or len(codigo) != 6 or not codigo.isdigit():
+            return Response(
+                {"detail": "Ingresa el código de seguridad de 6 dígitos enviado a tu correo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_key = _delete_condo_otp_key(request.user.id, condo.id)
+        stored = cache.get(otp_key)
+        if not stored:
+            return Response(
+                {"detail": "El código ha expirado o no fue solicitado. Solicita uno nuevo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not hmac.compare_digest(stored["hash"], _hash_otp_code(codigo)):
+            intentos = int(stored.get("intentos", 0)) + 1
+            if intentos >= 5:
+                cache.delete(otp_key)
+                return Response(
+                    {"detail": "Demasiados intentos fallidos. Solicita un nuevo código."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            stored["intentos"] = intentos
+            cache.set(otp_key, stored, timeout=600)
+            return Response({"detail": "Código de seguridad incorrecto."}, status=status.HTTP_400_BAD_REQUEST)
+
+        nombre = condo.nombre
+        rif_original = condo.rif
+        with transaction.atomic():
+            condo.activo = False
+            condo.registro_residentes_activo = False
+            condo.rif = f"{rif_original[:11]}#D{secrets.token_hex(3)}"
+            condo.save(update_fields=["activo", "registro_residentes_activo", "rif", "actualizado_en"])
+            MiembroCondominio.objects.filter(condominio=condo).update(activo=False)
+            registrar_auditoria(
+                request.user,
+                condo,
+                "eliminar_condominio",
+                {"nombre": nombre, "rif": rif_original, "activo": True},
+                {"activo": False},
+                condominio_id=condo.id,
+            )
+
+        cache.delete(otp_key)
+        cache.delete(_delete_condo_cd_key(request.user.id, condo.id))
+
+        return Response(
+            {
+                "detail": f"Condominio '{nombre}' eliminado correctamente.",
+                "usuario": _serialize_me(request.user),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 router = DefaultRouter()
 router.register("condominios", CondominioViewSet, basename="condominio")
 router.register("inmuebles", InmuebleViewSet, basename="inmueble")
@@ -1084,6 +1296,16 @@ urlpatterns = [
         "condominios/<uuid:pk>/regenerar-codigo/",
         RegenerarCodigoInvitacionView.as_view(),
         name="condominio-regenerar-codigo",
+    ),
+    path(
+        "condominios/<uuid:pk>/solicitar-eliminacion/",
+        SolicitarEliminacionCondominioView.as_view(),
+        name="condominio-solicitar-eliminacion",
+    ),
+    path(
+        "condominios/<uuid:pk>/eliminar/",
+        EliminarCondominioView.as_view(),
+        name="condominio-eliminar",
     ),
     path("residentes/solicitudes/", SolicitudAccesoListView.as_view(), name="residentes-solicitudes"),
     path(

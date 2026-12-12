@@ -21,12 +21,14 @@ import {
   ChevronDown,
   Smartphone,
   Sparkles,
+  Settings2,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { cn, isAdminRole, ROL_LABELS } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { CrearCondominioForm, CrearCondominioModal } from "@/components/condominio/crear-condominio-modal";
+import { EditarCondominioModal } from "@/components/condominio/editar-condominio-modal";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -47,6 +49,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [createCondoOpen, setCreateCondoOpen] = useState(false);
+  const [editCondoOpen, setEditCondoOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -299,6 +302,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-[var(--neu-text-secondary)]" />
               </div>
 
+              {(activeMembresia.rol === "administrador" || activeMembresia.rol === "superadmin") && (
+                <button
+                  type="button"
+                  onClick={() => setEditCondoOpen(true)}
+                  title="Editar o eliminar condominio"
+                  aria-label="Editar o eliminar condominio"
+                  className="neu-button h-11 w-11 min-h-0 shrink-0 rounded-2xl p-0 text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)]"
+                >
+                  <Settings2 className="h-4 w-4" />
+                </button>
+              )}
+
               <div className="hidden sm:flex items-center gap-2 shrink-0">
                 <Badge variant="default" className="font-mono">
                   {condo.rif}
@@ -362,6 +377,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         open={createCondoOpen}
         onClose={() => setCreateCondoOpen(false)}
         onSuccess={() => router.replace("/dashboard")}
+      />
+      <EditarCondominioModal
+        open={editCondoOpen}
+        condo={condo}
+        onClose={() => setEditCondoOpen(false)}
+        onDeleted={() => router.replace("/dashboard")}
       />
     </div>
   );

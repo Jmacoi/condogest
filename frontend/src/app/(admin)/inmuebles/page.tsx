@@ -20,6 +20,7 @@ import {
   X,
   Pause,
   Play,
+  Trash2,
 } from "lucide-react";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -92,6 +93,8 @@ export default function InmueblesPage() {
   // Modal cambiar estado de inmueble
   const [editingInm, setEditingInm] = useState<Inmueble | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingInm, setDeletingInm] = useState<Inmueble | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editForm, setEditForm] = useState({
     estado_ocupacion: "ocupado" as EstadoOcupacion,
     moroso_manual: false,
@@ -325,6 +328,23 @@ export default function InmueblesPage() {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo actualizar el estado del inmueble.") });
     } finally {
       setSavingEdit(false);
+    }
+  }
+
+  async function handleConfirmDeleteInmueble() {
+    if (!deletingInm) return;
+    setConfirmingDelete(true);
+    setFeedback(null);
+    try {
+      const res = await api.delete<{ detail?: string }>(`/inmuebles/${deletingInm.id}/`);
+      setDeletingInm(null);
+      setFeedback({ type: "success", text: res.data?.detail || "Inmueble eliminado correctamente." });
+      await fetchInmuebles();
+    } catch (err) {
+      setDeletingInm(null);
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo eliminar el inmueble.") });
+    } finally {
+      setConfirmingDelete(false);
     }
   }
 
@@ -643,6 +663,15 @@ export default function InmueblesPage() {
                               className="neu-button h-9 w-9 min-h-0 rounded-2xl p-0 text-[var(--neu-text-secondary)]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingInm(inm)}
+                              title="Eliminar inmueble"
+                              aria-label={`Eliminar ${inm.identificador}`}
+                              className="neu-button h-9 w-9 min-h-0 rounded-2xl p-0 text-[var(--neu-danger)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </td>
@@ -1263,6 +1292,43 @@ export default function InmueblesPage() {
             </Button>
           </div>
         </form>
+      </Dialog>
+
+      {/* Modal Confirmar Eliminación de Inmueble */}
+      <Dialog
+        open={Boolean(deletingInm)}
+        onClose={() => setDeletingInm(null)}
+        title="Eliminar Inmueble"
+        description="Esta acción elimina el inmueble seleccionado del directorio."
+      >
+        <div className="space-y-4">
+          <div className="neu-pressed rounded-2xl p-4 text-sm text-[var(--neu-text-primary)]">
+            ¿Deseas eliminar el inmueble{" "}
+            <strong>
+              {deletingInm?.torre_o_zona ? `${deletingInm.torre_o_zona} ` : ""}
+              {deletingInm?.identificador}
+            </strong>
+            ?
+            <p className="mt-1.5 text-xs text-[var(--neu-text-secondary)]">
+              Por integridad contable, solo se pueden eliminar inmuebles que aún no tengan avisos de cobro ni pagos
+              registrados.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeletingInm(null)} disabled={confirmingDelete}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeleteInmueble}
+              disabled={confirmingDelete}
+            >
+              <Trash2 className="h-4 w-4" />
+              {confirmingDelete ? "Eliminando..." : "Eliminar Inmueble"}
+            </Button>
+          </div>
+        </div>
       </Dialog>
     </div>
   );
