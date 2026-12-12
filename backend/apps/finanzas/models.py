@@ -55,7 +55,7 @@ class Gasto(NoDeleteModel, TenantModel):
     grupo_objetivo = models.ForeignKey(
         "condominios.GrupoInmueble", null=True, blank=True, on_delete=models.PROTECT, related_name="gastos"
     )
-    archivo_factura_url = models.URLField(null=True, blank=True)
+    archivo_factura_url = models.URLField(max_length=1000, null=True, blank=True)
     anulado = models.BooleanField(default=False)
 
 

@@ -35,7 +35,7 @@ class Pago(NoDeleteModel, TenantModel):
     monto_original = models.DecimalField(max_digits=14, decimal_places=2)
     tasa_aplicada = models.DecimalField(max_digits=12, decimal_places=6)
     monto_equivalente_base = models.DecimalField(max_digits=12, decimal_places=2)
-    comprobante_img_url = models.URLField(null=True, blank=True)
+    comprobante_img_url = models.URLField(max_length=1000, null=True, blank=True)
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.POR_VALIDAR)
     validado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

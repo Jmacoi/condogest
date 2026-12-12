@@ -134,8 +134,21 @@ AWS_S3_FILE_OVERWRITE = False
 AWS_DEFAULT_ACL = None
 AWS_QUERYSTRING_AUTH = os.getenv("AWS_QUERYSTRING_AUTH", "True").lower() == "true"
 
+_s3_options: dict = {}
+if STORAGE_BACKEND == "s3":
+    try:
+        from botocore.config import Config as BotoConfig
+
+        _s3_options["client_config"] = BotoConfig(
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+    except Exception:
+        pass
+
 _default_storage = (
-    {"BACKEND": "storages.backends.s3.S3Storage"}
+    {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": _s3_options}
     if STORAGE_BACKEND == "s3"
     else {"BACKEND": "django.core.files.storage.FileSystemStorage"}
 )
