@@ -939,7 +939,7 @@ export default function TesoreriaPage() {
             <Button type="button" variant="outline" onClick={() => setAnularTarget(null)}>
               Cancelar
             </Button>
-            <Button type="submit" variant="danger" disabled={anulando}>
+            <Button type="submit" variant="destructive" disabled={anulando}>
               {anulando ? "Anulando..." : "Confirmar Anulación"}
             </Button>
           </div>
