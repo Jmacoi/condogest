@@ -1,6 +1,8 @@
 import base64
 import json
 import logging
+import os
+import threading
 import urllib.request
 from datetime import timedelta
 from decimal import Decimal
@@ -10,6 +12,7 @@ from html import escape
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import ConfiguracionCorreo, HistorialNotificacion, PoliticaCobranza
@@ -30,9 +33,17 @@ def _post_json(url: str, headers: dict, payload: dict) -> None:
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        raw_body = resp.read().decode("utf-8", errors="replace")
         if resp.status >= 400:
-            raise RuntimeError(f"Error HTTP {resp.status} enviando correo a {url}")
+            raise RuntimeError(f"Error HTTP {resp.status} enviando correo a {url}: {raw_body[:200]}")
+        if raw_body.strip().startswith("{"):
+            try:
+                parsed = json.loads(raw_body)
+                if isinstance(parsed, dict) and parsed.get("ok") is False:
+                    raise RuntimeError(f"Proveedor de correo rechazó el envío: {parsed.get('error', raw_body[:200])}")
+            except json.JSONDecodeError:
+                pass
 
 
 def enviar_correo(
@@ -478,7 +489,9 @@ def notificar_morosidad_inmueble(
     condo = inmueble.condominio
     politica = politica or obtener_politica_cobranza(condo)
     destinos = _destinatarios_inmueble(inmueble)
-    if not destinos or not avisos_pendientes:
+    deuda_inicial = inmueble.deuda_inicial_base or Decimal("0")
+    tiene_mora_manual = bool(inmueble.moroso_manual or deuda_inicial > Decimal("0"))
+    if not destinos or (not avisos_pendientes and not tiene_mora_manual):
         return {"enviado": False, "omitido": True, "motivo": "sin_destinatarios_o_avisos"}
 
     if not forzar and politica.frecuencia_recordatorio_dias > 0:
@@ -494,7 +507,8 @@ def notificar_morosidad_inmueble(
             return {"enviado": False, "omitido": True, "motivo": "antispam"}
 
     base = condo.moneda_base
-    deuda_total = q2(sum((a.monto_total_base - a.monto_pagado_base for a in avisos_pendientes), Decimal("0")))
+    deuda_avisos = sum((a.monto_total_base - a.monto_pagado_base for a in avisos_pendientes), Decimal("0"))
+    deuda_total = q2(deuda_avisos + deuda_inicial)
     portal = _portal_url()
 
     filas_txt = "\n".join(
@@ -502,6 +516,12 @@ def notificar_morosidad_inmueble(
         f"Vencido: {a.fecha_vencimiento.strftime('%d/%m/%Y')} — Saldo: {base} {fmt(a.monto_total_base - a.monto_pagado_base)}"
         for a in avisos_pendientes
     )
+    if deuda_inicial > Decimal("0"):
+        linea_ini = f"  * Saldo inicial / deuda acumulada — Saldo: {base} {fmt(deuda_inicial)}"
+        filas_txt = f"{filas_txt}\n{linea_ini}" if filas_txt else linea_ini
+    if not filas_txt:
+        filas_txt = "  * Inmueble marcado con saldo pendiente por la administración."
+
     filas_html = "".join(
         f"<tr><td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;'>#{escape(a.numero_recibo)} "
         f"({a.periodo.mes:02d}/{a.periodo.anio})</td>"
@@ -510,6 +530,18 @@ def notificar_morosidad_inmueble(
         f"{escape(base)} {fmt(a.monto_total_base - a.monto_pagado_base)}</td></tr>"
         for a in avisos_pendientes
     )
+    if deuda_inicial > Decimal("0"):
+        filas_html += (
+            "<tr><td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;'>Saldo inicial / acumulado</td>"
+            "<td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;'>Vencido</td>"
+            f"<td style='padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;'>"
+            f"{escape(base)} {fmt(deuda_inicial)}</td></tr>"
+        )
+    if not filas_html:
+        filas_html = (
+            "<tr><td colspan='3' style='padding:8px 10px;color:#475569;'>"
+            "Saldo pendiente registrado por la administración.</td></tr>"
+        )
 
     extra_msg = politica.mensaje_personalizado.strip()
     extra_txt = f"\nMensaje de la administración:\n{extra_msg}\n" if extra_msg else ""
@@ -552,12 +584,13 @@ def notificar_morosidad_inmueble(
             if item:
                 adjuntos.append(item)
 
+    aviso_ref = avisos_pendientes[0] if avisos_pendientes else None
     try:
-        enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos)
+        enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
         _registrar_historial(
             condo,
             inmueble,
-            avisos_pendientes[0],
+            aviso_ref,
             HistorialNotificacion.Tipo.MOROSIDAD,
             destinos,
             bool(adjuntos),
@@ -568,7 +601,7 @@ def notificar_morosidad_inmueble(
         _registrar_historial(
             condo,
             inmueble,
-            avisos_pendientes[0],
+            aviso_ref,
             HistorialNotificacion.Tipo.MOROSIDAD,
             destinos,
             bool(adjuntos),
@@ -584,6 +617,7 @@ def ejecutar_cobranza_condominio(
     forzar: bool = False,
     fecha=None,
 ) -> dict:
+    from apps.condominios.models import Inmueble
     from apps.finanzas.models import AvisoCobro
 
     hoy = fecha or timezone.localdate()
@@ -610,6 +644,17 @@ def ejecutar_cobranza_condominio(
     for aviso in qs:
         por_inmueble.setdefault(aviso.inmueble_id, (aviso.inmueble, []))[1].append(aviso)
 
+    # También incluir inmuebles marcados como morosos manuales o con deuda inicial aunque no tengan aviso emitido
+    inm_manuales = Inmueble.objects.filter(
+        condominio=condominio
+    ).filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0)).select_related(
+        "condominio", "propietario", "inquilino"
+    )
+    if inmueble_ids:
+        inm_manuales = inm_manuales.filter(id__in=inmueble_ids)
+    for inm in inm_manuales:
+        por_inmueble.setdefault(inm.id, (inm, []))
+
     enviados = 0
     omitidos = 0
     errores = 0
@@ -631,6 +676,16 @@ def ejecutar_cobranza_condominio(
 
 
 def _despachar(task, *args) -> None:
+    # En entornos sin worker Celery (ej. Render Free con CACHE_BACKEND=locmem), ejecutar en hilo daemon
+    if os.getenv("CACHE_BACKEND") == "locmem" and os.getenv("DB_ENGINE") != "sqlite":
+        def _run():
+            try:
+                task(*args)
+            except Exception as exc:
+                logger.warning("Error ejecutando tarea en segundo plano %s: %s", getattr(task, "name", task), exc)
+
+        threading.Thread(target=_run, daemon=True).start()
+        return
     try:
         task.delay(*args)
     except Exception as exc:  # pragma: no cover - fallback cuando no hay broker Redis activo
