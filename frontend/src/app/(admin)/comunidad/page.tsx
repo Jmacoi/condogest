@@ -11,9 +11,12 @@ import {
   Plus,
   Send,
   Users,
+  Wrench,
+  FileText,
 } from "lucide-react";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { DocumentosAdminTab, MantenimientoAdminTab } from "@/components/comunidad/mantenimiento-documentos-admin";
 import type {
   CategoriaSugerencia,
   EstadoReunion,
@@ -65,7 +68,7 @@ export default function ComunidadPage() {
   const { activeMembresia } = useAuth();
   const condoId = activeMembresia?.condominio.id;
 
-  const [activeTab, setActiveTab] = useState<"buzon" | "reuniones">("buzon");
+  const [activeTab, setActiveTab] = useState<"buzon" | "reuniones" | "mantenimiento" | "documentos">("buzon");
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
   const [reuniones, setReuniones] = useState<ReunionCondominio[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<"" | EstadoSugerencia>("");
@@ -216,7 +219,7 @@ export default function ComunidadPage() {
           </p>
         </div>
 
-        <div className="neu-pressed inline-flex rounded-2xl p-1.5 self-start sm:self-auto">
+        <div className="neu-pressed inline-flex flex-wrap gap-1 rounded-2xl p-1.5 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setActiveTab("buzon")}
@@ -240,6 +243,30 @@ export default function ComunidadPage() {
           >
             <CalendarDays className="h-3.5 w-3.5" />
             Reuniones ({reuniones.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("mantenimiento")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "mantenimiento"
+                ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
+                : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
+            }`}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            Mantenimiento
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("documentos")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "documentos"
+                ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
+                : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Documentos
           </button>
         </div>
       </div>
@@ -455,6 +482,10 @@ export default function ComunidadPage() {
             )}
           </CardContent>
         </Card>
+      ) : activeTab === "mantenimiento" ? (
+        <MantenimientoAdminTab />
+      ) : (
+        <DocumentosAdminTab />
       )}
 
       {/* Modal Responder Sugerencia */}

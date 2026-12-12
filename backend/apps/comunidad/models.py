@@ -106,3 +106,80 @@ class ConfirmacionAsistencia(TimeStampedModel):
                 fields=["reunion", "usuario"], name="uniq_confirmacion_reunion_usuario"
             )
         ]
+
+
+class TicketMantenimiento(TenantModel):
+    class Prioridad(models.TextChoices):
+        BAJA = "baja", "Baja"
+        MEDIA = "media", "Media"
+        ALTA = "alta", "Alta"
+        URGENTE = "urgente", "Urgente"
+
+    class Estado(models.TextChoices):
+        ABIERTO = "abierto", "Abierto"
+        EN_PROCESO = "en_proceso", "En proceso"
+        RESUELTO = "resuelto", "Resuelto"
+        CERRADO = "cerrado", "Cerrado"
+
+    inmueble = models.ForeignKey(
+        "condominios.Inmueble",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tickets_mantenimiento",
+    )
+    reportado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="tickets_reportados",
+    )
+    titulo = models.CharField(max_length=150)
+    descripcion = models.TextField()
+    ubicacion = models.CharField(max_length=120, blank=True, default="")
+    prioridad = models.CharField(max_length=12, choices=Prioridad.choices, default=Prioridad.MEDIA)
+    estado = models.CharField(max_length=16, choices=Estado.choices, default=Estado.ABIERTO)
+    foto_url = models.URLField(max_length=1000, null=True, blank=True)
+    costo_estimado_base = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    proveedor = models.ForeignKey(
+        "finanzas.Proveedor",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tickets_mantenimiento",
+    )
+    respuesta_admin = models.TextField(blank=True, default="")
+    resuelto_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creado_en"]
+        indexes = [models.Index(fields=["condominio", "estado", "prioridad"])]
+
+    def __str__(self):
+        return f"[{self.estado}] {self.titulo}"
+
+
+class DocumentoCondominio(TenantModel):
+    class Categoria(models.TextChoices):
+        ACTA_ASAMBLEA = "acta_asamblea", "Acta de Asamblea"
+        REGLAMENTO = "reglamento", "Reglamento"
+        PRESUPUESTO = "presupuesto", "Presupuesto"
+        COMUNICADO = "comunicado", "Comunicado Oficial"
+        OTRO = "otro", "Otro Documento"
+
+    titulo = models.CharField(max_length=160)
+    categoria = models.CharField(max_length=20, choices=Categoria.choices, default=Categoria.COMUNICADO)
+    descripcion = models.TextField(blank=True, default="")
+    archivo_url = models.URLField(max_length=1000)
+    publicado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="documentos_publicados",
+    )
+    notificar_residentes = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-creado_en"]
+        indexes = [models.Index(fields=["condominio", "categoria"])]
+
+    def __str__(self):
+        return f"[{self.categoria}] {self.titulo}"

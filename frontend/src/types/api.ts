@@ -673,3 +673,41 @@ export interface FacturaProveedor {
   registrado_por_nombre: string;
   creado_en: string;
 }
+
+export type PrioridadTicket = "baja" | "media" | "alta" | "urgente";
+export type EstadoTicket = "abierto" | "en_proceso" | "resuelto" | "cerrado";
+
+export interface TicketMantenimiento {
+  id: string;
+  inmueble: string | null;
+  inmueble_label: string | null;
+  reportado_por: string;
+  reportado_por_nombre: string;
+  titulo: string;
+  descripcion: string;
+  ubicacion: string;
+  prioridad: PrioridadTicket;
+  estado: EstadoTicket;
+  foto_url: string | null;
+  costo_estimado_base: string | null;
+  proveedor: string | null;
+  proveedor_nombre: string | null;
+  respuesta_admin: string;
+  resuelto_en: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export type CategoriaDocumento = "acta_asamblea" | "reglamento" | "presupuesto" | "comunicado" | "otro";
+
+export interface DocumentoCondominio {
+  id: string;
+  titulo: string;
+  categoria: CategoriaDocumento;
+  categoria_label: string;
+  descripcion: string;
+  archivo_url: string;
+  publicado_por_nombre: string;
+  notificar_residentes: boolean;
+  creado_en: string;
+}
