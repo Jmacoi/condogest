@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
 
-from apps.core.models import TenantModel
+from apps.core.models import TenantModel, TimeStampedModel
 
 
 class Sugerencia(TenantModel):
@@ -52,3 +52,57 @@ class Sugerencia(TenantModel):
 
     def __str__(self):
         return f"[{self.categoria}] {self.asunto}"
+
+
+class ReunionCondominio(TenantModel):
+    class Tipo(models.TextChoices):
+        ORDINARIA = "ordinaria", "Asamblea Ordinaria"
+        EXTRAORDINARIA = "extraordinaria", "Asamblea Extraordinaria"
+        JUNTA = "junta", "Reunión de Junta"
+
+    class Estado(models.TextChoices):
+        PROGRAMADA = "programada", "Programada"
+        REALIZADA = "realizada", "Realizada"
+        CANCELADA = "cancelada", "Cancelada"
+
+    titulo = models.CharField(max_length=160)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices, default=Tipo.ORDINARIA)
+    fecha_hora = models.DateTimeField()
+    lugar_o_enlace = models.CharField(max_length=250)
+    orden_del_dia = models.TextField(blank=True, default="")
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.PROGRAMADA)
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="reuniones_creadas",
+    )
+    notificada_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-fecha_hora"]
+
+    def __str__(self):
+        return f"{self.titulo} ({self.fecha_hora:%Y-%m-%d})"
+
+
+class ConfirmacionAsistencia(TimeStampedModel):
+    class Estado(models.TextChoices):
+        ASISTIRA = "asistira", "Asistiré"
+        NO_ASISTIRA = "no_asistira", "No asistiré"
+
+    reunion = models.ForeignKey(
+        ReunionCondominio, on_delete=models.CASCADE, related_name="confirmaciones"
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="confirmaciones_reuniones",
+    )
+    estado = models.CharField(max_length=20, choices=Estado.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reunion", "usuario"], name="uniq_confirmacion_reunion_usuario"
+            )
+        ]

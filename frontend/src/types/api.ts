@@ -394,3 +394,22 @@ export interface Sugerencia {
   actualizado_en: string;
 }
 
+export type TipoReunion = "ordinaria" | "extraordinaria" | "junta";
+export type EstadoReunion = "programada" | "realizada" | "cancelada";
+
+export interface ReunionCondominio {
+  id: string;
+  titulo: string;
+  tipo: TipoReunion;
+  fecha_hora: string;
+  lugar_o_enlace: string;
+  orden_del_dia: string;
+  estado: EstadoReunion;
+  creado_por_nombre: string;
+  notificada_en: string | null;
+  total_asistira: number;
+  total_no_asistira: number;
+  mi_confirmacion: "asistira" | "no_asistira" | null;
+  creado_en: string;
+}
+

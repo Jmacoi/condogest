@@ -12,10 +12,10 @@ from rest_framework.views import APIView
 from apps.condominios.models import Inmueble
 from apps.core.audit import registrar_auditoria
 from apps.core.notificaciones import enviar_correo
-from apps.usuarios.models import Rol
+from apps.usuarios.models import MiembroCondominio, Rol
 from apps.usuarios.permissions import IsCondominioMember
 
-from .models import Sugerencia
+from .models import ConfirmacionAsistencia, ReunionCondominio, Sugerencia
 
 logger = logging.getLogger(__name__)
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
@@ -217,7 +217,243 @@ class SugerenciaResponderView(APIView):
         return Response(SugerenciaSerializer(sug).data, status=status.HTTP_200_OK)
 
 
+class ReunionSerializer(serializers.ModelSerializer):
+    creado_por_nombre = serializers.SerializerMethodField()
+    total_asistira = serializers.SerializerMethodField()
+    total_no_asistira = serializers.SerializerMethodField()
+    mi_confirmacion = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ReunionCondominio
+        fields = [
+            "id",
+            "titulo",
+            "tipo",
+            "fecha_hora",
+            "lugar_o_enlace",
+            "orden_del_dia",
+            "estado",
+            "creado_por_nombre",
+            "notificada_en",
+            "total_asistira",
+            "total_no_asistira",
+            "mi_confirmacion",
+            "creado_en",
+        ]
+
+    def get_creado_por_nombre(self, obj) -> str:
+        return obj.creado_por.nombre_completo or obj.creado_por.email
+
+    def get_total_asistira(self, obj) -> int:
+        return sum(1 for c in obj.confirmaciones.all() if c.estado == ConfirmacionAsistencia.Estado.ASISTIRA)
+
+    def get_total_no_asistira(self, obj) -> int:
+        return sum(1 for c in obj.confirmaciones.all() if c.estado == ConfirmacionAsistencia.Estado.NO_ASISTIRA)
+
+    def get_mi_confirmacion(self, obj) -> str | None:
+        user = self.context.get("user")
+        if not user:
+            return None
+        for c in obj.confirmaciones.all():
+            if c.usuario_id == user.id:
+                return c.estado
+        return None
+
+
+class ReunionWriteSerializer(serializers.Serializer):
+    titulo = serializers.CharField(max_length=160)
+    tipo = serializers.ChoiceField(choices=ReunionCondominio.Tipo.choices, default=ReunionCondominio.Tipo.ORDINARIA)
+    fecha_hora = serializers.DateTimeField()
+    lugar_o_enlace = serializers.CharField(max_length=250)
+    orden_del_dia = serializers.CharField(required=False, allow_blank=True, default="")
+    estado = serializers.ChoiceField(
+        choices=ReunionCondominio.Estado.choices, required=False, default=ReunionCondominio.Estado.PROGRAMADA
+    )
+    notificar_ahora = serializers.BooleanField(required=False, default=False)
+
+
+def enviar_convocatoria_reunion(reunion: ReunionCondominio) -> dict:
+    miembros = (
+        MiembroCondominio.objects.select_related("usuario")
+        .filter(condominio=reunion.condominio, activo=True, usuario__is_active=True)
+    )
+    correos = sorted({m.usuario.email.strip().lower() for m in miembros if m.usuario.email})
+    if not correos:
+        return {"enviados": 0, "destinatarios": 0}
+
+    condo_nombre = reunion.condominio.nombre
+    fecha_local = timezone.localtime(reunion.fecha_hora)
+    fecha_str = fecha_local.strftime("%d/%m/%Y %I:%M %p")
+    asunto = f"[{condo_nombre}] Convocatoria: {reunion.titulo}"
+    texto = (
+        f"Convocatoria — {reunion.get_tipo_display()}\n"
+        f"Condominio: {condo_nombre}\n"
+        f"Título: {reunion.titulo}\n"
+        f"Fecha y hora: {fecha_str}\n"
+        f"Lugar / Enlace: {reunion.lugar_o_enlace}\n"
+    )
+    if reunion.orden_del_dia:
+        texto += f"\nOrden del día:\n{reunion.orden_del_dia}\n"
+
+    html = (
+        "<!DOCTYPE html><html lang='es'><body style='font-family:Arial,sans-serif;background:#e0e5ec;"
+        "color:#1e293b;padding:24px;margin:0;'>"
+        "<div style='max-width:560px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;'>"
+        "<div style='background:#065f46;color:#ffffff;padding:18px 24px;'>"
+        f"<p style='margin:0;font-size:12px;opacity:0.9;'>{escape(condo_nombre)} • {escape(reunion.get_tipo_display())}</p>"
+        f"<h2 style='margin:4px 0 0;font-size:18px;'>{escape(reunion.titulo)}</h2>"
+        "</div><div style='padding:24px;'>"
+        f"<p style='margin:0 0 8px;font-size:14px;'><strong>Fecha y hora:</strong> {escape(fecha_str)}</p>"
+        f"<p style='margin:0 0 14px;font-size:14px;'><strong>Lugar / Enlace:</strong> {escape(reunion.lugar_o_enlace)}</p>"
+        + (
+            f"<div style='background:#f1f5f9;border-radius:12px;padding:14px;font-size:13px;white-space:pre-line;'>"
+            f"<strong>Orden del día:</strong><br/>{escape(reunion.orden_del_dia)}</div>"
+            if reunion.orden_del_dia
+            else ""
+        )
+        + "<p style='margin:16px 0 0;font-size:12px;color:#475569;'>"
+        "Puedes confirmar tu asistencia ingresando al Portal Residente de CondoGest.</p>"
+        "</div></div></body></html>"
+    )
+
+    enviados = enviar_correo(correos, asunto, texto, html)
+    reunion.notificada_en = timezone.now()
+    reunion.save(update_fields=["notificada_en", "actualizado_en"])
+    return {"enviados": enviados, "destinatarios": len(correos)}
+
+
+class ReunionListCreateView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def get(self, request):
+        qs = (
+            ReunionCondominio.objects.filter(condominio=request.condominio)
+            .select_related("creado_por")
+            .prefetch_related("confirmaciones")
+            .order_by("-fecha_hora")
+        )
+        estado_f = (request.query_params.get("estado") or "").strip()
+        if estado_f:
+            qs = qs.filter(estado=estado_f)
+        return Response(ReunionSerializer(qs, many=True, context={"user": request.user}).data)
+
+    def post(self, request):
+        if request.rol not in ADMIN_ROLES:
+            return Response(
+                {"detail": "Solo administración o junta pueden crear reuniones."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        ser = ReunionWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        reunion = ReunionCondominio.objects.create(
+            condominio=request.condominio,
+            titulo=v["titulo"].strip(),
+            tipo=v["tipo"],
+            fecha_hora=v["fecha_hora"],
+            lugar_o_enlace=v["lugar_o_enlace"].strip(),
+            orden_del_dia=v.get("orden_del_dia", "").strip(),
+            estado=v.get("estado", ReunionCondominio.Estado.PROGRAMADA),
+            creado_por=request.user,
+        )
+        notif_info = None
+        if v.get("notificar_ahora"):
+            try:
+                notif_info = enviar_convocatoria_reunion(reunion)
+            except Exception:
+                logger.exception("Error enviando convocatoria de reunión %s", reunion.id)
+                notif_info = {"enviados": 0, "error": True}
+
+        reunion = ReunionCondominio.objects.select_related("creado_por").prefetch_related("confirmaciones").get(pk=reunion.pk)
+        data = ReunionSerializer(reunion, context={"user": request.user}).data
+        if notif_info is not None:
+            data["notificacion"] = notif_info
+        return Response(data, status=status.HTTP_201_CREATED)
+
+
+class ReunionDetailView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def patch(self, request, pk):
+        reunion = get_object_or_404(
+            ReunionCondominio.objects.filter(condominio=request.condominio)
+            .select_related("creado_por")
+            .prefetch_related("confirmaciones"),
+            pk=pk,
+        )
+        ser = ReunionWriteSerializer(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        for field in ("titulo", "tipo", "fecha_hora", "lugar_o_enlace", "orden_del_dia", "estado"):
+            if field in v:
+                val = v[field].strip() if isinstance(v[field], str) else v[field]
+                setattr(reunion, field, val)
+        reunion.save()
+        return Response(ReunionSerializer(reunion, context={"user": request.user}).data)
+
+
+class ReunionNotificarView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def post(self, request, pk):
+        reunion = get_object_or_404(
+            ReunionCondominio.objects.select_related("condominio").filter(condominio=request.condominio),
+            pk=pk,
+        )
+        try:
+            res = enviar_convocatoria_reunion(reunion)
+        except Exception:
+            logger.exception("Error enviando convocatoria de reunión %s", reunion.id)
+            return Response(
+                {"detail": "No se pudo enviar la convocatoria por correo en este momento."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        registrar_auditoria(
+            request.user,
+            reunion,
+            "notificar_reunion",
+            None,
+            res,
+            condominio_id=request.condominio.id,
+        )
+        return Response(res, status=status.HTTP_200_OK)
+
+
+class ReunionConfirmarView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def post(self, request, pk):
+        reunion = get_object_or_404(
+            ReunionCondominio.objects.filter(condominio=request.condominio),
+            pk=pk,
+        )
+        estado = (request.data.get("estado") or "").strip()
+        if estado not in (
+            ConfirmacionAsistencia.Estado.ASISTIRA,
+            ConfirmacionAsistencia.Estado.NO_ASISTIRA,
+        ):
+            return Response(
+                {"detail": "Estado inválido. Usa 'asistira' o 'no_asistira'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ConfirmacionAsistencia.objects.update_or_create(
+            reunion=reunion,
+            usuario=request.user,
+            defaults={"estado": estado},
+        )
+        reunion = (
+            ReunionCondominio.objects.select_related("creado_por")
+            .prefetch_related("confirmaciones")
+            .get(pk=reunion.pk)
+        )
+        return Response(ReunionSerializer(reunion, context={"user": request.user}).data, status=status.HTTP_200_OK)
+
+
 urlpatterns = [
     path("sugerencias/", SugerenciaListCreateView.as_view(), name="sugerencias-list"),
     path("sugerencias/<uuid:pk>/responder/", SugerenciaResponderView.as_view(), name="sugerencias-responder"),
+    path("reuniones/", ReunionListCreateView.as_view(), name="reuniones-list"),
+    path("reuniones/<uuid:pk>/", ReunionDetailView.as_view(), name="reuniones-detail"),
+    path("reuniones/<uuid:pk>/notificar/", ReunionNotificarView.as_view(), name="reuniones-notificar"),
+    path("reuniones/<uuid:pk>/confirmar/", ReunionConfirmarView.as_view(), name="reuniones-confirmar"),
 ]

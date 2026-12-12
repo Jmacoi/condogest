@@ -12,6 +12,8 @@ import {
   Receipt,
   Upload,
   MessageSquarePlus,
+  CalendarDays,
+  MapPin,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
@@ -23,7 +25,13 @@ import {
   METODO_LABELS,
   METODO_MONEDA,
 } from "@/lib/format";
-import type { CategoriaSugerencia, MetodoPago, ResidenteResumenData, Sugerencia } from "@/types/api";
+import type {
+  CategoriaSugerencia,
+  MetodoPago,
+  ResidenteResumenData,
+  ReunionCondominio,
+  Sugerencia,
+} from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -52,8 +60,10 @@ export default function PortalResidentePage() {
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
 
-  // Buzón de Sugerencias del residente
+  // Buzón de Sugerencias y Próximas Reuniones
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
+  const [reuniones, setReuniones] = useState<ReunionCondominio[]>([]);
+  const [confirmingReunionId, setConfirmingReunionId] = useState<string | null>(null);
   const [sugOpen, setSugOpen] = useState(false);
   const [savingSug, setSavingSug] = useState(false);
   const [sugForm, setSugForm] = useState({
@@ -107,12 +117,14 @@ export default function PortalResidentePage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const [res, sugRes] = await Promise.all([
+      const [res, sugRes, reuRes] = await Promise.all([
         api.get<ResidenteResumenData>("/residente/resumen/"),
         api.get<Sugerencia[]>("/sugerencias/").catch(() => ({ data: [] as Sugerencia[] })),
+        api.get<ReunionCondominio[]>("/reuniones/?estado=programada").catch(() => ({ data: [] as ReunionCondominio[] })),
       ]);
       setData(res.data);
       setSugerencias(sugRes.data);
+      setReuniones(reuRes.data);
       if (res.data.inmuebles.length > 0) {
         setPagoInmueble((prev) =>
           res.data.inmuebles.some((i) => i.id === prev) ? prev : res.data.inmuebles[0].id
@@ -143,6 +155,23 @@ export default function PortalResidentePage() {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo enviar tu mensaje.") });
     } finally {
       setSavingSug(false);
+    }
+  }
+
+  async function handleConfirmarReunion(reunionId: string, estado: "asistira" | "no_asistira") {
+    setConfirmingReunionId(reunionId);
+    setFeedback(null);
+    try {
+      const res = await api.post<ReunionCondominio>(`/reuniones/${reunionId}/confirmar/`, { estado });
+      setReuniones((prev) => prev.map((r) => (r.id === reunionId ? res.data : r)));
+      setFeedback({
+        type: "success",
+        text: estado === "asistira" ? "Asistencia confirmada." : "Se registró que no podrás asistir.",
+      });
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo registrar tu confirmación.") });
+    } finally {
+      setConfirmingReunionId(null);
     }
   }
 
@@ -549,6 +578,69 @@ export default function PortalResidentePage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Próximas Reuniones */}
+      {reuniones.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-[var(--neu-accent)]" />
+              Próximas Reuniones ({reuniones.length})
+            </CardTitle>
+            <CardDescription>Confirma tu asistencia a las asambleas del condominio</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {reuniones.map((r) => (
+              <div
+                key={r.id}
+                className="rounded-2xl bg-[var(--neu-bg)] p-4 shadow-[var(--neu-elevation-sm)] space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-[var(--neu-text-primary)]">{r.titulo}</p>
+                  {r.mi_confirmacion && (
+                    <Badge variant={r.mi_confirmacion === "asistira" ? "success" : "warning"}>
+                      {r.mi_confirmacion === "asistira" ? "Asistiré" : "No asistiré"}
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-xs text-[var(--neu-text-secondary)] flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    {new Date(r.fecha_hora).toLocaleString("es-VE", { dateStyle: "medium", timeStyle: "short" })}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {r.lugar_o_enlace}
+                  </span>
+                </p>
+                {r.orden_del_dia && (
+                  <p className="neu-pressed rounded-xl p-2.5 text-xs text-[var(--neu-text-secondary)] whitespace-pre-line">
+                    {r.orden_del_dia}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    variant={r.mi_confirmacion === "asistira" ? "secondary" : "primary"}
+                    disabled={confirmingReunionId === r.id}
+                    onClick={() => handleConfirmarReunion(r.id, "asistira")}
+                  >
+                    Asistiré
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={r.mi_confirmacion === "no_asistira" ? "secondary" : "outline"}
+                    disabled={confirmingReunionId === r.id}
+                    onClick={() => handleConfirmarReunion(r.id, "no_asistira")}
+                  >
+                    No asistiré
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Buzón de Sugerencias */}
       <Card>
