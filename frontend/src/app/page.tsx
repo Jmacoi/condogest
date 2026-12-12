@@ -16,7 +16,7 @@ export default function HomeRedirectPage() {
       router.replace("/login");
       return;
     }
-    if (isAdminRole(activeMembresia?.rol)) {
+    if (user.membresias.length === 0 || isAdminRole(activeMembresia?.rol)) {
       router.replace("/dashboard");
     } else {
       router.replace("/portal");

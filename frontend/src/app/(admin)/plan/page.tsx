@@ -38,7 +38,7 @@ const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
 
 export default function PlanYSeguridadPage() {
   const router = useRouter();
-  const { user, activeMembresia, refreshMe } = useAuth();
+  const { user, activeMembresia, applyUser, refreshMe } = useAuth();
   const condoId = activeMembresia?.condominio.id;
   const isDemo = Boolean(activeMembresia?.condominio.es_demo);
   const emailSinVerificar = user?.email_verificado === false;
@@ -106,12 +106,18 @@ export default function PlanYSeguridadPage() {
     setChangingPlan(demoPlanToConfirm.codigo);
     setFeedback(null);
     try {
-      await api.post("/suscripcion/activar-plan/", { plan_codigo: demoPlanToConfirm.codigo });
+      const res = await api.post<{ usuario?: import("@/types/api").UsuarioMe }>("/suscripcion/activar-plan/", {
+        plan_codigo: demoPlanToConfirm.codigo,
+      });
       if (typeof window !== "undefined") {
         sessionStorage.setItem("condo_onboarding_plan", demoPlanToConfirm.nombre);
       }
       setDemoPlanToConfirm(null);
-      await refreshMe();
+      if (res.data.usuario) {
+        applyUser(res.data.usuario);
+      } else {
+        await refreshMe();
+      }
       router.replace("/dashboard");
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo activar el plan.") });

@@ -102,6 +102,8 @@ class ActivarPlanDemoView(APIView):
     permission_classes = [IsAdminWrite]
 
     def post(self, request):
+        from apps.usuarios.urls import _serialize_me
+
         codigo = (request.data.get("plan_codigo") or "").strip()
         try:
             res = activar_plan_y_limpiar_demo(request.condominio, codigo, request.user)
@@ -112,6 +114,7 @@ class ActivarPlanDemoView(APIView):
                 "plan": PlanSuscripcionSerializer(res["plan"]).data,
                 "requiere_onboarding": res["requiere_onboarding"],
                 "demo_limpiado": res["demo_limpiado"],
+                "usuario": _serialize_me(request.user),
             },
             status=status.HTTP_200_OK,
         )

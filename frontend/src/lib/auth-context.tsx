@@ -19,6 +19,7 @@ interface AuthContextValue {
   register: (payload: RegisterPayload) => Promise<UsuarioMe>;
   logout: () => void;
   setActiveCondominioId: (id: string) => void;
+  applyUser: (me: UsuarioMe) => void;
   refreshMe: () => Promise<UsuarioMe | null>;
 }
 
@@ -101,6 +102,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setActiveCondoIdState(id);
   }, []);
 
+  const applyUser = useCallback(
+    (me: UsuarioMe) => {
+      setUser(me);
+      syncCondominio(me);
+    },
+    [syncCondominio]
+  );
+
   const activeMembresia = useMemo(() => {
     if (!user) return null;
     return user.membresias.find((m) => m.condominio.id === activeCondoId) ?? user.membresias[0] ?? null;
@@ -115,9 +124,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       register,
       logout,
       setActiveCondominioId,
+      applyUser,
       refreshMe,
     }),
-    [user, loading, activeMembresia, login, register, logout, setActiveCondominioId, refreshMe]
+    [user, loading, activeMembresia, login, register, logout, setActiveCondominioId, applyUser, refreshMe]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

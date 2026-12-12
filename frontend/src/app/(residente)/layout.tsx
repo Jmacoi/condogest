@@ -15,10 +15,13 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (loading) return;
+    if (!user) {
       router.replace("/login");
+    } else if (!activeMembresia) {
+      router.replace("/dashboard");
     }
-  }, [user, loading, router]);
+  }, [user, loading, activeMembresia, router]);
 
   if (loading || !user || !activeMembresia) {
     return (

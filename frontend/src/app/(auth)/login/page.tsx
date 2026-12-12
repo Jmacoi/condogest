@@ -36,7 +36,7 @@ export default function LoginPage() {
     try {
       const me = await login(email.trim(), password);
       const first = me.membresias[0];
-      if (isAdminRole(first?.rol)) {
+      if (me.membresias.length === 0 || isAdminRole(first?.rol)) {
         router.replace("/dashboard");
       } else {
         router.replace("/portal");
