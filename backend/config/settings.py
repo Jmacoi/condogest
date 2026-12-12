@@ -161,11 +161,13 @@ CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_TIMEZONE = TIME_ZONE
 
 BCV_API_URL = os.getenv("BCV_API_URL", "https://ve.dolarapi.com/v1/cotizaciones")
+BCV_SCRAPING_URL = os.getenv("BCV_SCRAPING_URL", "https://www.bcv.org.ve/")
+BCV_SYNC_COOLDOWN_SECONDS = int(os.getenv("BCV_SYNC_COOLDOWN_SECONDS", "300"))
 
 CELERY_BEAT_SCHEDULE = {
     "actualizar-tasas-bcv": {
         "task": "apps.finanzas.tasks.actualizar_tasas_bcv",
-        "schedule": crontab(hour=8, minute=0),
+        "schedule": crontab(minute=0, hour="8-18"),
     },
     "notificar-morosos-diario": {
         "task": "apps.core.tasks.notificar_morosos_diario_task",

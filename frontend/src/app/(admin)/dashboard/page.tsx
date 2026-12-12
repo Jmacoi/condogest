@@ -6,7 +6,6 @@ import {
   TrendingUp,
   AlertTriangle,
   Clock,
-  DollarSign,
   ArrowRight,
   Building,
   CheckCircle2,
@@ -24,11 +23,12 @@ import {
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
-import { formatMoney, formatRate } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import type { DashboardAdminData } from "@/types/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TasasBcvCard } from "@/components/finanzas/tasas-bcv-card";
 
 export default function DashboardPage() {
   const { activeMembresia } = useAuth();
@@ -134,35 +134,10 @@ export default function DashboardPage() {
 
       {/* KPIs */}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardDescription className="font-medium text-[var(--neu-text-secondary)]">
-              Tasas BCV del Día
-            </CardDescription>
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-text-secondary)]">
-              <DollarSign className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-1.5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-medium text-[var(--neu-text-secondary)]">USD / VES</span>
-                <span className="text-lg font-bold tabular-nums text-[var(--neu-text-primary)]">
-                  Bs. {formatRate(data.tasas.usd_ves)}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-medium text-[var(--neu-text-secondary)]">EUR / VES</span>
-                <span className="text-base font-semibold tabular-nums text-[var(--neu-text-primary)]">
-                  Bs. {formatRate(data.tasas.eur_ves)}
-                </span>
-              </div>
-            </div>
-            <p className="mt-2.5 text-xs text-[var(--neu-text-secondary)]">
-              {data.tasas.fecha_usd ? `Actualizado: ${data.tasas.fecha_usd}` : "Sin tasa registrada"}
-            </p>
-          </CardContent>
-        </Card>
+        <TasasBcvCard
+          tasas={data.tasas}
+          onSynced={(updated) => setData((prev) => (prev ? { ...prev, tasas: updated } : prev))}
+        />
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">

@@ -43,6 +43,7 @@ export interface TasasSnapshot {
   fecha_eur: string | null;
   eur_ves: string | null;
   eur_usd: string | null;
+  ultima_actualizacion?: string | null;
 }
 
 export type TipoGrupoInmueble = "edificio" | "torre" | "piso" | "zona" | "manzana" | "otro";

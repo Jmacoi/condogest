@@ -6,7 +6,6 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
-  DollarSign,
   TrendingUp,
   AlertTriangle,
   PiggyBank,
@@ -29,13 +28,14 @@ import {
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
-import { formatMoney, formatRate, METODO_LABELS } from "@/lib/format";
+import { formatMoney, METODO_LABELS } from "@/lib/format";
 import type { EstadisticasResponse, WidgetLayoutItem, WidgetSize } from "@/types/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/input";
+import { TasasBcvCard } from "@/components/finanzas/tasas-bcv-card";
 
 const PIE_COLORS = ["#059669", "#0284c7", "#6366f1", "#d97706", "#e11d48", "#8b5cf6", "#14b8a6"];
 
@@ -161,29 +161,16 @@ export default function EstadisticasModularesPage() {
     const w = data!.widgets;
 
     if (item.id === "kpi_tasas_bcv" && w.kpi_tasas_bcv) {
-      const t = w.kpi_tasas_bcv;
       return (
-        <Card className="h-full">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardDescription className="font-medium text-[var(--neu-text-secondary)]">Tasas BCV del Día</CardDescription>
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-text-secondary)]">
-              <DollarSign className="h-4 w-4" />
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-xs text-[var(--neu-text-secondary)]">USD / VES</span>
-              <span className="font-bold tabular-nums text-[var(--neu-text-primary)]">Bs. {formatRate(t.usd_ves)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-xs text-[var(--neu-text-secondary)]">EUR / VES</span>
-              <span className="font-semibold tabular-nums text-[var(--neu-text-primary)]">Bs. {formatRate(t.eur_ves)}</span>
-            </div>
-            {t.eur_usd && (
-              <p className="pt-1 text-xs text-[var(--neu-text-secondary)] font-mono">Cruce EUR/USD: {t.eur_usd}</p>
-            )}
-          </CardContent>
-        </Card>
+        <TasasBcvCard
+          tasas={w.kpi_tasas_bcv}
+          showCruce
+          onSynced={(updated) =>
+            setData((prev) =>
+              prev ? { ...prev, widgets: { ...prev.widgets, kpi_tasas_bcv: updated } } : prev
+            )
+          }
+        />
       );
     }
 

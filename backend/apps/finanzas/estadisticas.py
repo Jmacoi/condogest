@@ -123,12 +123,15 @@ def _tasas_widget(hoy) -> dict:
     eur_usd = None
     if usd and eur and usd.tasa_ves > 0:
         eur_usd = f"{(eur.tasa_ves / usd.tasa_ves).quantize(Decimal('0.000001'))}"
+    fechas_act = [x.actualizado_en for x in (usd, eur) if x is not None]
+    ultima_actualizacion = max(fechas_act).isoformat() if fechas_act else None
     return {
         "fecha_usd": str(usd.fecha) if usd else None,
         "usd_ves": f"{usd.tasa_ves:.4f}" if usd else None,
         "fecha_eur": str(eur.fecha) if eur else None,
         "eur_ves": f"{eur.tasa_ves:.4f}" if eur else None,
         "eur_usd": eur_usd,
+        "ultima_actualizacion": ultima_actualizacion,
     }
 
 

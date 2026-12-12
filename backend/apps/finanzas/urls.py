@@ -23,6 +23,7 @@ from apps.pagos.models import Pago
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
+from .bcv import BCVCooldownError, sincronizar_tasas_bcv
 from .estadisticas import CATALOGO_WIDGETS, calcular_widgets, guardar_layout_usuario, obtener_layout_usuario
 from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
 from .services import anular_gasto, convertir_moneda, generar_avisos_periodo, obtener_tasa_ves
@@ -49,12 +50,15 @@ def _tasas_snapshot(fecha=None):
     eur_usd = None
     if usd and eur and usd.tasa_ves > 0:
         eur_usd = f"{(eur.tasa_ves / usd.tasa_ves).quantize(Decimal('0.000001'))}"
+    fechas_act = [x.actualizado_en for x in (usd, eur) if x is not None]
+    ultima_actualizacion = max(fechas_act).isoformat() if fechas_act else None
     return {
         "fecha_usd": str(usd.fecha) if usd else None,
         "usd_ves": f"{usd.tasa_ves:.4f}" if usd else None,
         "fecha_eur": str(eur.fecha) if eur else None,
         "eur_ves": f"{eur.tasa_ves:.4f}" if eur else None,
         "eur_usd": eur_usd,
+        "ultima_actualizacion": ultima_actualizacion,
     }
 
 
@@ -73,6 +77,20 @@ class TasasHoyView(APIView):
 
     def get(self, request):
         return Response(_tasas_snapshot())
+
+
+class SincronizarTasasView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request):
+        try:
+            res = sincronizar_tasas_bcv(respetar_cooldown=True)
+        except BCVCooldownError as exc:
+            return Response(
+                {"detail": str(exc), "retry_after": exc.retry_after},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        return Response(res, status=status.HTTP_200_OK)
 
 
 # ------------------------------------------------------------ Periodos -----
@@ -630,6 +648,7 @@ class NotificarMorososView(APIView):
 
 urlpatterns = [
     path("tasas/hoy/", TasasHoyView.as_view(), name="tasas-hoy"),
+    path("tasas/sincronizar/", SincronizarTasasView.as_view(), name="tasas-sincronizar"),
     path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
     path("periodos/<uuid:pk>/emitir/", EmitirPeriodoView.as_view(), name="periodos-emitir"),
     path("gastos/", GastoListCreateView.as_view(), name="gastos-list"),
