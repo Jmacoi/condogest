@@ -10,11 +10,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.condominios.models import Condominio
+from apps.condominios.models import Condominio, Inmueble
 from apps.core.money import ServicioError
 
 from .demo import crear_entorno_demo
-from .models import MiembroCondominio, Usuario
+from .models import MiembroCondominio, Rol, SolicitudAccesoResidente, Usuario
 from .throttles import RegisterRateThrottle
 from .verificacion import (
     enviar_codigo_verificacion,
@@ -39,6 +39,8 @@ class CondominioResumenSerializer(serializers.ModelSerializer):
             "porcentaje_fondo_reserva",
             "dia_vencimiento",
             "es_demo",
+            "codigo_invitacion",
+            "registro_residentes_activo",
         ]
 
 
@@ -190,10 +192,198 @@ class ReenviarVerificacionView(APIView):
         )
 
 
+class UnirseResidenteSerializer(serializers.Serializer):
+    inmueble_id = serializers.UUIDField()
+    nombre_completo = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, min_length=8)
+    telefono = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    rol_solicitado = serializers.ChoiceField(
+        choices=SolicitudAccesoResidente.RolSolicitado.choices,
+        default=SolicitudAccesoResidente.RolSolicitado.PROPIETARIO,
+    )
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+    def validate_nombre_completo(self, value: str) -> str:
+        nombre = value.strip()
+        if len(nombre) < 2:
+            raise serializers.ValidationError("Ingresa tu nombre completo.")
+        return nombre
+
+    def validate_password(self, value: str) -> str:
+        try:
+            validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages))
+        return value
+
+
+class UnirseCondominioView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [RegisterRateThrottle()]
+        return []
+
+    def _buscar_condo(self, codigo: str):
+        code = (codigo or "").strip().upper()
+        condo = Condominio.objects.filter(codigo_invitacion__iexact=code, activo=True).first()
+        if condo is None:
+            return None, Response(
+                {"detail": "El código o enlace de invitación no es válido o fue regenerado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if not condo.registro_residentes_activo:
+            return None, Response(
+                {"detail": "El registro de vecinos mediante enlace está pausado temporalmente por la administración."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return condo, None
+
+    def get(self, request, codigo: str):
+        condo, err = self._buscar_condo(codigo)
+        if err is not None:
+            return err
+        inmuebles = (
+            Inmueble.objects.filter(condominio=condo)
+            .order_by("torre_o_zona", "identificador")
+            .only("id", "torre_o_zona", "identificador")
+        )
+        return Response(
+            {
+                "condominio_id": str(condo.id),
+                "condominio_nombre": condo.nombre,
+                "tipo_propiedad": condo.tipo_propiedad,
+                "codigo_invitacion": condo.codigo_invitacion,
+                "inmuebles": [
+                    {
+                        "id": str(inm.id),
+                        "label": str(inm),
+                        "torre_o_zona": inm.torre_o_zona,
+                        "identificador": inm.identificador,
+                    }
+                    for inm in inmuebles
+                ],
+            }
+        )
+
+    def post(self, request, codigo: str):
+        condo, err = self._buscar_condo(codigo)
+        if err is not None:
+            return err
+
+        ser = UnirseResidenteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+
+        inmueble = (
+            Inmueble.objects.select_related("propietario", "inquilino")
+            .filter(condominio=condo, pk=v["inmueble_id"])
+            .first()
+        )
+        if inmueble is None:
+            return Response(
+                {"detail": "El inmueble seleccionado no pertenece a este condominio."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        email = v["email"]
+        existing_user = Usuario.objects.filter(email__iexact=email).first()
+        if existing_user is not None and existing_user.has_usable_password():
+            if not existing_user.check_password(v["password"]):
+                return Response(
+                    {
+                        "detail": (
+                            "Ya existe una cuenta con este correo. Usa tu contraseña actual para "
+                            "vincular este inmueble o inicia sesión."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        with transaction.atomic():
+            if existing_user is None:
+                user = Usuario.objects.create_user(
+                    email=email,
+                    password=v["password"],
+                    nombre_completo=v["nombre_completo"],
+                    telefono=v.get("telefono", ""),
+                    email_verificado=False,
+                )
+            else:
+                user = existing_user
+                changed = []
+                if not user.has_usable_password():
+                    user.set_password(v["password"])
+                    changed.append("password")
+                if not user.nombre_completo or user.nombre_completo == user.email:
+                    user.nombre_completo = v["nombre_completo"]
+                    changed.append("nombre_completo")
+                if v.get("telefono") and not user.telefono:
+                    user.telefono = v["telefono"]
+                    changed.append("telefono")
+                if changed:
+                    user.save(update_fields=changed)
+
+            coincide_propietario = (
+                inmueble.propietario_id is not None and inmueble.propietario.email.lower() == email
+            )
+            coincide_inquilino = (
+                inmueble.inquilino_id is not None and inmueble.inquilino.email.lower() == email
+            )
+
+            if coincide_propietario or coincide_inquilino:
+                rol_auto = Rol.PROPIETARIO if coincide_propietario else Rol.INQUILINO
+                membresia = MiembroCondominio.objects.filter(usuario=user, condominio=condo).first()
+                if membresia is None:
+                    MiembroCondominio.objects.create(
+                        usuario=user, condominio=condo, rol=rol_auto, activo=True
+                    )
+                elif not membresia.activo:
+                    membresia.activo = True
+                    membresia.save(update_fields=["activo"])
+
+                refresh = RefreshToken.for_user(user)
+                return Response(
+                    {
+                        "estado": "aprobado",
+                        "detail": "¡Cuenta activada automáticamente! Ya puedes ingresar a tu portal.",
+                        "access": str(refresh.access_token),
+                        "refresh": str(refresh),
+                        "usuario": _serialize_me(user),
+                    },
+                    status=status.HTTP_201_CREATED,
+                )
+
+            solicitud, _ = SolicitudAccesoResidente.objects.update_or_create(
+                condominio=condo,
+                usuario=user,
+                inmueble=inmueble,
+                estado=SolicitudAccesoResidente.Estado.PENDIENTE,
+                defaults={"rol_solicitado": v["rol_solicitado"]},
+            )
+            return Response(
+                {
+                    "estado": "pendiente",
+                    "solicitud_id": str(solicitud.id),
+                    "detail": (
+                        "Tu solicitud fue enviada a la administración del condominio. "
+                        "Te avisaremos por correo en cuanto sea aprobada."
+                    ),
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
+
+
 urlpatterns = [
     path("me/", MeView.as_view(), name="auth-me"),
     path("registro/", RegistroView.as_view(), name="auth-registro"),
     path("verificar-correo/", VerificarCorreoView.as_view(), name="auth-verificar-correo"),
     path("reenviar-verificacion/", ReenviarVerificacionView.as_view(), name="auth-reenviar-verificacion"),
+    path("unirse/<str:codigo>/", UnirseCondominioView.as_view(), name="auth-unirse"),
 ]
 

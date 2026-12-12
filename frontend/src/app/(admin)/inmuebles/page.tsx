@@ -11,11 +11,28 @@ import {
   Download,
   FolderTree,
   Pencil,
+  Link2,
+  Copy,
+  Check,
+  RefreshCw,
+  UserPlus,
+  UserCheck,
+  X,
+  Pause,
+  Play,
 } from "lucide-react";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, TIPO_GRUPO_LABELS, TIPO_UNIDAD_LABELS } from "@/lib/format";
-import type { EstadoOcupacion, GrupoInmueble, Inmueble, TipoGrupoInmueble, TipoUnidad } from "@/types/api";
+import type {
+  EstadoOcupacion,
+  GrupoInmueble,
+  Inmueble,
+  SolicitudAccesoResidente,
+  TipoGrupoInmueble,
+  TipoUnidad,
+  UsuarioMe,
+} from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -23,18 +40,36 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 
 export default function InmueblesPage() {
-  const { activeMembresia } = useAuth();
+  const { activeMembresia, applyUser, refreshMe } = useAuth();
   const condo = activeMembresia?.condominio;
   const condoId = condo?.id;
   const base = condo?.moneda_base ?? "USD";
 
   const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
   const [grupos, setGrupos] = useState<GrupoInmueble[]>([]);
+  const [solicitudes, setSolicitudes] = useState<SolicitudAccesoResidente[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterGrupo, setFilterGrupo] = useState("");
   const [filterTipo, setFilterTipo] = useState("");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Fase 18: Enlace de registro, solicitudes y alta directa
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [updatingInvite, setUpdatingInvite] = useState(false);
+  const [solicitudesOpen, setSolicitudesOpen] = useState(false);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [directOpen, setDirectOpen] = useState(false);
+  const [savingDirect, setSavingDirect] = useState(false);
+  const [directResult, setDirectResult] = useState<{ email: string; password_temporal: string | null; detail: string } | null>(null);
+  const [directForm, setDirectForm] = useState({
+    inmueble_id: "",
+    nombre_completo: "",
+    email: "",
+    telefono: "",
+    rol: "propietario" as "propietario" | "inquilino",
+    password: "",
+  });
 
   // Modal crear inmueble
   const [createOpen, setCreateOpen] = useState(false);
@@ -89,12 +124,14 @@ export default function InmueblesPage() {
       if (filterGrupo) params.set("grupo", filterGrupo);
       if (filterTipo) params.set("tipo_unidad", filterTipo);
       const qStr = params.toString() ? `?${params.toString()}` : "";
-      const [iRes, gRes] = await Promise.all([
+      const [iRes, gRes, sRes] = await Promise.all([
         api.get<Inmueble[]>(`/inmuebles/${qStr}`),
         api.get<GrupoInmueble[]>("/grupos-inmuebles/"),
+        api.get<SolicitudAccesoResidente[]>("/residentes/solicitudes/?estado=pendiente").catch(() => ({ data: [] as SolicitudAccesoResidente[] })),
       ]);
       setInmuebles(iRes.data);
       setGrupos(gRes.data);
+      setSolicitudes(sRes.data);
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron cargar los inmuebles.") });
     } finally {
@@ -122,6 +159,107 @@ export default function InmueblesPage() {
     () => inmuebles.reduce((acc, i) => acc + Number(i.alicuota), 0),
     [inmuebles]
   );
+
+  const inviteUrl = useMemo(() => {
+    const code = condo?.codigo_invitacion || "";
+    if (!code) return "";
+    if (typeof window !== "undefined") {
+      return `${window.location.origin}/unirse?codigo=${code}`;
+    }
+    return `/unirse?codigo=${code}`;
+  }, [condo?.codigo_invitacion]);
+
+  async function handleCopyInvite() {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      setFeedback({ type: "error", text: "No se pudo copiar automáticamente. Cópialo manualmente del recuadro." });
+    }
+  }
+
+  async function handleUpdateInvite(opts: { regenerar?: boolean; registro_residentes_activo?: boolean }) {
+    if (!condoId) return;
+    setUpdatingInvite(true);
+    setFeedback(null);
+    try {
+      const res = await api.post<{ usuario?: UsuarioMe }>(`/condominios/${condoId}/regenerar-codigo/`, opts);
+      if (res.data.usuario) {
+        applyUser(res.data.usuario);
+      } else {
+        await refreshMe();
+      }
+      setFeedback({
+        type: "success",
+        text: opts.regenerar
+          ? "Código de invitación regenerado. El enlace anterior quedó desactivado."
+          : opts.registro_residentes_activo
+            ? "Enlace de registro de vecinos reactivado."
+            : "Enlace de registro de vecinos pausado temporalmente.",
+      });
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo actualizar el enlace de registro.") });
+    } finally {
+      setUpdatingInvite(false);
+    }
+  }
+
+  async function handleResolverSolicitud(id: string, accion: "aprobar" | "rechazar") {
+    setResolvingId(id);
+    setFeedback(null);
+    try {
+      await api.post(`/residentes/solicitudes/${id}/resolver/`, { accion });
+      setFeedback({
+        type: "success",
+        text:
+          accion === "aprobar"
+            ? "Residente aprobado y vinculado al inmueble. Se envió notificación por correo."
+            : "Solicitud rechazada.",
+      });
+      await fetchInmuebles();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo procesar la solicitud.") });
+    } finally {
+      setResolvingId(null);
+    }
+  }
+
+  async function handleCrearResidenteDirecto(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingDirect(true);
+    setFeedback(null);
+    setDirectResult(null);
+    try {
+      const res = await api.post<{ email: string; password_temporal: string | null; detail: string }>(
+        "/residentes/crear-directo/",
+        {
+          inmueble_id: directForm.inmueble_id,
+          nombre_completo: directForm.nombre_completo.trim(),
+          email: directForm.email.trim(),
+          telefono: directForm.telefono.trim(),
+          rol: directForm.rol,
+          password: directForm.password.trim() || undefined,
+        }
+      );
+      setDirectResult(res.data);
+      setDirectForm({
+        inmueble_id: inmuebles[0]?.id || "",
+        nombre_completo: "",
+        email: "",
+        telefono: "",
+        rol: "propietario",
+        password: "",
+      });
+      setFeedback({ type: "success", text: res.data.detail });
+      await fetchInmuebles();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo registrar el residente.") });
+    } finally {
+      setSavingDirect(false);
+    }
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -284,6 +422,92 @@ export default function InmueblesPage() {
           )}
           <span>{feedback.text}</span>
         </div>
+      )}
+
+      {/* Fase 18: Enlace Único de Registro para Vecinos (WhatsApp) + Solicitudes + Alta Directa */}
+      {condo?.codigo_invitacion && (
+        <Card>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                <Link2 className="h-4 w-4 text-[var(--neu-accent)] shrink-0" />
+                <span>Enlace de Registro para Vecinos (WhatsApp)</span>
+                <Badge variant={condo.registro_residentes_activo === false ? "warning" : "success"}>
+                  {condo.registro_residentes_activo === false ? "Pausado" : "Activo"}
+                </Badge>
+              </CardTitle>
+              <CardDescription>
+                Comparte este único enlace en el grupo del condominio: cada vecino elige su unidad y crea su cuenta.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant={solicitudes.length > 0 ? "primary" : "outline"}
+                onClick={() => setSolicitudesOpen(true)}
+              >
+                <UserCheck className="h-4 w-4" />
+                Solicitudes ({solicitudes.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setDirectResult(null);
+                  setDirectForm((prev) => ({ ...prev, inmueble_id: prev.inmueble_id || inmuebles[0]?.id || "" }));
+                  setDirectOpen(true);
+                }}
+              >
+                <UserPlus className="h-4 w-4" />
+                Alta Directa
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+              <div className="neu-pressed flex-1 min-w-0 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-mono text-[var(--neu-text-primary)] truncate">
+                {inviteUrl}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button size="sm" variant="primary" onClick={handleCopyInvite}>
+                  {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedLink ? "Copiado" : "Copiar enlace"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={updatingInvite}
+                  onClick={() => handleUpdateInvite({ regenerar: true })}
+                  title="Genera un nuevo código e invalida el anterior"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Regenerar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={updatingInvite}
+                  onClick={() =>
+                    handleUpdateInvite({
+                      regenerar: false,
+                      registro_residentes_activo: condo.registro_residentes_activo === false,
+                    })
+                  }
+                >
+                  {condo.registro_residentes_activo === false ? (
+                    <>
+                      <Play className="h-3.5 w-3.5" /> Reactivar
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="h-3.5 w-3.5" /> Pausar
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       <Card>
@@ -833,6 +1057,172 @@ export default function InmueblesPage() {
             </Button>
             <Button type="submit" variant="primary" disabled={importing || !excelFile}>
               {importing ? "Importando..." : "Importar Archivo"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Modal Solicitudes Pendientes de Residentes */}
+      <Dialog
+        open={solicitudesOpen}
+        onClose={() => setSolicitudesOpen(false)}
+        title="Solicitudes de Acceso de Vecinos"
+        description="Aprueba en 1 clic para vincular al vecino con su inmueble y notificarle por correo."
+      >
+        {solicitudes.length === 0 ? (
+          <div className="neu-pressed rounded-2xl py-8 text-center text-sm text-[var(--neu-text-secondary)]">
+            No hay solicitudes pendientes por revisar.
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--neu-shadow-dark)]/25 max-h-96 overflow-y-auto pr-2">
+            {solicitudes.map((sol) => (
+              <div key={sol.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-[var(--neu-text-primary)]">{sol.usuario_nombre || sol.usuario_email}</p>
+                    <Badge variant="default">{sol.rol_solicitado}</Badge>
+                  </div>
+                  <p className="text-xs text-[var(--neu-text-secondary)] truncate">
+                    {sol.usuario_email}
+                    {sol.usuario_telefono ? ` • ${sol.usuario_telefono}` : ""}
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-[var(--neu-accent)]">
+                    Inmueble solicitado: {sol.inmueble_label}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={resolvingId === sol.id}
+                    onClick={() => handleResolverSolicitud(sol.id, "aprobar")}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Aprobar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={resolvingId === sol.id}
+                    onClick={() => handleResolverSolicitud(sol.id, "rechazar")}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Rechazar
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+
+      {/* Modal Alta Directa de Residente */}
+      <Dialog
+        open={directOpen}
+        onClose={() => setDirectOpen(false)}
+        title="Alta Directa de Residente"
+        description="Crea la cuenta de un vecino y vincúlala de inmediato a su inmueble (ideal para asistencia manual)."
+      >
+        <form onSubmit={handleCrearResidenteDirecto} className="space-y-4">
+          {directResult && (
+            <div className="neu-pressed rounded-2xl p-4 space-y-1.5 text-sm">
+              <p className="font-semibold text-[var(--neu-accent)]">{directResult.detail}</p>
+              <p className="text-xs text-[var(--neu-text-secondary)]">
+                Correo: <strong className="text-[var(--neu-text-primary)]">{directResult.email}</strong>
+              </p>
+              {directResult.password_temporal && (
+                <p className="text-xs text-[var(--neu-text-secondary)]">
+                  Contraseña temporal:{" "}
+                  <code className="font-mono font-bold text-[var(--neu-text-primary)]">
+                    {directResult.password_temporal}
+                  </code>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <Label htmlFor="dir-inm">Inmueble *</Label>
+              <Select
+                id="dir-inm"
+                required
+                value={directForm.inmueble_id}
+                onChange={(e) => setDirectForm({ ...directForm, inmueble_id: e.target.value })}
+              >
+                <option value="">Selecciona inmueble...</option>
+                {inmuebles.map((inm) => (
+                  <option key={inm.id} value={inm.id}>
+                    {inm.torre_o_zona ? `${inm.torre_o_zona} ` : ""}
+                    {inm.identificador}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="min-w-0">
+              <Label htmlFor="dir-rol">Rol *</Label>
+              <Select
+                id="dir-rol"
+                value={directForm.rol}
+                onChange={(e) => setDirectForm({ ...directForm, rol: e.target.value as "propietario" | "inquilino" })}
+              >
+                <option value="propietario">Propietario</option>
+                <option value="inquilino">Inquilino</option>
+              </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="dir-nombre">Nombre completo *</Label>
+            <Input
+              id="dir-nombre"
+              required
+              value={directForm.nombre_completo}
+              onChange={(e) => setDirectForm({ ...directForm, nombre_completo: e.target.value })}
+              placeholder="Ej. Carlos Pérez"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <Label htmlFor="dir-email">Correo electrónico *</Label>
+              <Input
+                id="dir-email"
+                type="email"
+                required
+                value={directForm.email}
+                onChange={(e) => setDirectForm({ ...directForm, email: e.target.value })}
+                placeholder="vecino@correo.com"
+              />
+            </div>
+            <div className="min-w-0">
+              <Label htmlFor="dir-tel">Teléfono (opcional)</Label>
+              <Input
+                id="dir-tel"
+                value={directForm.telefono}
+                onChange={(e) => setDirectForm({ ...directForm, telefono: e.target.value })}
+                placeholder="0414-5550101"
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="dir-pass">Contraseña temporal (opcional)</Label>
+            <Input
+              id="dir-pass"
+              type="text"
+              value={directForm.password}
+              onChange={(e) => setDirectForm({ ...directForm, password: e.target.value })}
+              placeholder="Dejar vacío para generar clave segura automática"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setDirectOpen(false)}>
+              Cerrar
+            </Button>
+            <Button type="submit" variant="primary" disabled={savingDirect}>
+              {savingDirect ? "Creando cuenta..." : "Crear y Vincular Residente"}
             </Button>
           </div>
         </form>

@@ -1,9 +1,15 @@
+import logging
+import secrets
 from decimal import Decimal
+from html import escape
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.urls import path
+from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.generics import get_object_or_404
 from rest_framework.parsers import MultiPartParser
@@ -14,16 +20,26 @@ from rest_framework.views import APIView
 
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError, q2
+from apps.core.notificaciones import _portal_url, _wrap_html, enviar_correo_condominio
 from apps.finanzas.models import AvisoCobro
 from apps.finanzas.services import _ids_grupo_y_descendientes
 from apps.suscripciones.models import PlanSuscripcion, SuscripcionCondominio
 from apps.suscripciones.services import asegurar_planes_default, verificar_cupo_inmuebles
-from apps.usuarios.models import MiembroCondominio, Rol, Usuario
+from apps.usuarios.models import MiembroCondominio, Rol, SolicitudAccesoResidente, Usuario
 from apps.usuarios.permissions import IsCondominioMember
 
 from .importador import ImportacionError, importar_inmuebles
-from .models import Condominio, CuentaBancariaCondominio, GrupoInmueble, Inmueble, Moneda
+from .models import (
+    Condominio,
+    CuentaBancariaCondominio,
+    GrupoInmueble,
+    Inmueble,
+    Moneda,
+    generar_codigo_invitacion,
+)
 from .plantilla import XLSX_CONTENT_TYPE, generar_plantilla_inmuebles_xlsx
+
+logger = logging.getLogger(__name__)
 
 MAX_BYTES = 5 * 1024 * 1024
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
@@ -670,11 +686,397 @@ class CondominioViewSet(viewsets.ViewSet):
         )
 
 
+class IsAdminReadCondominio(IsCondominioMember):
+    roles = ADMIN_ROLES
+    message = "Solo administradores o junta pueden consultar solicitudes de residentes."
+
+
+class RegenerarCodigoInvitacionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from apps.usuarios.urls import CondominioResumenSerializer, _serialize_me
+
+        miembro = (
+            MiembroCondominio.objects.select_related("condominio")
+            .filter(
+                usuario=request.user,
+                condominio_id=pk,
+                activo=True,
+                condominio__activo=True,
+                rol__in=WRITE_ADMIN_ROLES,
+            )
+            .first()
+        )
+        if miembro is None:
+            return Response(
+                {"detail": "Solo administradores de este condominio pueden gestionar el enlace de registro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        condo = miembro.condominio
+        regenerar = request.data.get("regenerar", True)
+        if isinstance(regenerar, str):
+            regenerar = regenerar.lower() not in ("false", "0", "no")
+        antes = {
+            "codigo_invitacion": condo.codigo_invitacion,
+            "registro_residentes_activo": condo.registro_residentes_activo,
+        }
+
+        updated_fields = ["actualizado_en"]
+        if "registro_residentes_activo" in request.data:
+            condo.registro_residentes_activo = bool(request.data["registro_residentes_activo"])
+            updated_fields.append("registro_residentes_activo")
+
+        if regenerar:
+            for _ in range(25):
+                nuevo = generar_codigo_invitacion(condo.nombre)
+                if nuevo != condo.codigo_invitacion and not Condominio.objects.filter(codigo_invitacion=nuevo).exists():
+                    condo.codigo_invitacion = nuevo
+                    updated_fields.append("codigo_invitacion")
+                    break
+
+        condo.save(update_fields=updated_fields)
+        registrar_auditoria(
+            request.user,
+            condo,
+            "actualizar_codigo_invitacion",
+            antes,
+            {
+                "codigo_invitacion": condo.codigo_invitacion,
+                "registro_residentes_activo": condo.registro_residentes_activo,
+            },
+            condominio_id=condo.id,
+        )
+        return Response(
+            {
+                "condominio": CondominioResumenSerializer(condo).data,
+                "usuario": _serialize_me(request.user),
+            }
+        )
+
+
+class SolicitudAccesoResidenteSerializer(serializers.ModelSerializer):
+    usuario_email = serializers.EmailField(source="usuario.email", read_only=True)
+    usuario_nombre = serializers.CharField(source="usuario.nombre_completo", read_only=True)
+    usuario_telefono = serializers.CharField(source="usuario.telefono", read_only=True)
+    inmueble_label = serializers.SerializerMethodField()
+    revisado_por_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SolicitudAccesoResidente
+        fields = [
+            "id",
+            "usuario",
+            "usuario_email",
+            "usuario_nombre",
+            "usuario_telefono",
+            "inmueble",
+            "inmueble_label",
+            "rol_solicitado",
+            "estado",
+            "motivo_rechazo",
+            "revisado_por_nombre",
+            "revisado_en",
+            "creado_en",
+        ]
+
+    def get_inmueble_label(self, obj) -> str:
+        return str(obj.inmueble)
+
+    def get_revisado_por_nombre(self, obj) -> str | None:
+        return obj.revisado_por.nombre_completo if obj.revisado_por_id else None
+
+
+class SolicitudAccesoListView(APIView):
+    permission_classes = [IsAdminReadCondominio]
+
+    def get(self, request):
+        qs = (
+            SolicitudAccesoResidente.objects.filter(condominio=request.condominio)
+            .select_related("usuario", "inmueble", "revisado_por")
+            .order_by("-creado_en")
+        )
+        estado_q = (request.query_params.get("estado") or "").strip()
+        if estado_q:
+            qs = qs.filter(estado=estado_q)
+        return Response(SolicitudAccesoResidenteSerializer(qs[:100], many=True).data)
+
+
+class ResolverSolicitudAccesoView(APIView):
+    permission_classes = [IsAdminCondominio]
+
+    def post(self, request, pk):
+        solicitud = get_object_or_404(
+            SolicitudAccesoResidente.objects.select_related("usuario", "inmueble").filter(
+                condominio=request.condominio
+            ),
+            pk=pk,
+        )
+        if solicitud.estado != SolicitudAccesoResidente.Estado.PENDIENTE:
+            return Response(
+                {"detail": "Esta solicitud ya fue procesada anteriormente."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        accion = str(request.data.get("accion") or "").strip().lower()
+        if accion not in ("aprobar", "rechazar"):
+            return Response(
+                {"detail": "Acción inválida. Usa 'aprobar' o 'rechazar'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        condo = request.condominio
+        inm = solicitud.inmueble
+        usuario = solicitud.usuario
+        motivo = str(request.data.get("motivo_rechazo") or "").strip()[:255]
+
+        with transaction.atomic():
+            solicitud.revisado_por = request.user
+            solicitud.revisado_en = timezone.now()
+
+            if accion == "aprobar":
+                solicitud.estado = SolicitudAccesoResidente.Estado.APROBADA
+                solicitud.motivo_rechazo = ""
+
+                inm_fields = ["actualizado_en"]
+                if solicitud.rol_solicitado == SolicitudAccesoResidente.RolSolicitado.PROPIETARIO:
+                    inm.propietario = usuario
+                    inm_fields.append("propietario")
+                    if inm.estado_ocupacion == Inmueble.EstadoOcupacion.SIN_INQUILINO:
+                        inm.estado_ocupacion = Inmueble.EstadoOcupacion.OCUPADO
+                        inm_fields.append("estado_ocupacion")
+                else:
+                    inm.inquilino = usuario
+                    inm_fields.append("inquilino")
+                    if inm.estado_ocupacion == Inmueble.EstadoOcupacion.SIN_INQUILINO:
+                        inm.estado_ocupacion = Inmueble.EstadoOcupacion.ALQUILADO
+                        inm_fields.append("estado_ocupacion")
+                inm.save(update_fields=inm_fields)
+
+                membresia = MiembroCondominio.objects.filter(usuario=usuario, condominio=condo).first()
+                if membresia is None:
+                    MiembroCondominio.objects.create(
+                        usuario=usuario,
+                        condominio=condo,
+                        rol=solicitud.rol_solicitado,
+                        activo=True,
+                    )
+                else:
+                    update_m = []
+                    if not membresia.activo:
+                        membresia.activo = True
+                        update_m.append("activo")
+                    if membresia.rol not in ADMIN_ROLES and membresia.rol != solicitud.rol_solicitado:
+                        membresia.rol = solicitud.rol_solicitado
+                        update_m.append("rol")
+                    if update_m:
+                        membresia.save(update_fields=update_m)
+            else:
+                solicitud.estado = SolicitudAccesoResidente.Estado.RECHAZADA
+                solicitud.motivo_rechazo = motivo
+
+            solicitud.save(update_fields=["estado", "motivo_rechazo", "revisado_por", "revisado_en", "actualizado_en"])
+            registrar_auditoria(
+                request.user,
+                solicitud,
+                f"solicitud_residente_{accion}",
+                None,
+                {"usuario": usuario.email, "inmueble": str(inm), "rol": solicitud.rol_solicitado},
+                condominio_id=condo.id,
+            )
+
+        # Notificación por correo al vecino (no bloquea la transacción)
+        try:
+            portal = _portal_url()
+            if accion == "aprobar":
+                asunto = f"[{condo.nombre}] Acceso aprobado al Portal de Residentes"
+                texto = (
+                    f"Hola {usuario.nombre_completo or usuario.email},\n\n"
+                    f"La administración de {condo.nombre} ha aprobado tu acceso para el inmueble {inm}.\n"
+                    f"Ya puedes ingresar a tu portal con tu correo y contraseña en: {portal}\n"
+                )
+                cuerpo = (
+                    f"<p>Hola <strong>{escape(usuario.nombre_completo or usuario.email)}</strong>,</p>"
+                    f"<p>La administración de <strong>{escape(condo.nombre)}</strong> aprobó tu acceso para "
+                    f"el inmueble <strong>{escape(str(inm))}</strong>.</p>"
+                    "<p>Ya puedes consultar tus avisos de cobro, reportar pagos y descargar solvencias en tu portal.</p>"
+                )
+                enviar_correo_condominio(condo, [usuario.email], asunto, texto, _wrap_html("Acceso Aprobado", condo.nombre, cuerpo))
+            else:
+                asunto = f"[{condo.nombre}] Solicitud de acceso no aprobada"
+                motivo_txt = motivo or "Contacta a la administración para validar los datos de tu inmueble."
+                texto = (
+                    f"Hola {usuario.nombre_completo or usuario.email},\n\n"
+                    f"Tu solicitud de acceso para {inm} en {condo.nombre} no fue aprobada.\n"
+                    f"Motivo: {motivo_txt}\n"
+                )
+                cuerpo = (
+                    f"<p>Hola <strong>{escape(usuario.nombre_completo or usuario.email)}</strong>,</p>"
+                    f"<p>Tu solicitud de acceso para <strong>{escape(str(inm))}</strong> no fue aprobada.</p>"
+                    f"<p><strong>Motivo:</strong> {escape(motivo_txt)}</p>"
+                )
+                enviar_correo_condominio(condo, [usuario.email], asunto, texto, _wrap_html("Solicitud Revisada", condo.nombre, cuerpo))
+        except Exception:
+            logger.exception("Error notificando resolución de solicitud %s", solicitud.id)
+
+        return Response(SolicitudAccesoResidenteSerializer(solicitud).data)
+
+
+class CrearResidenteDirectoSerializer(serializers.Serializer):
+    inmueble_id = serializers.UUIDField()
+    nombre_completo = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    telefono = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    rol = serializers.ChoiceField(
+        choices=SolicitudAccesoResidente.RolSolicitado.choices,
+        default=SolicitudAccesoResidente.RolSolicitado.PROPIETARIO,
+    )
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True, default="")
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()
+
+    def validate_password(self, value: str) -> str:
+        val = (value or "").strip()
+        if val:
+            if len(val) < 8:
+                raise serializers.ValidationError("La contraseña debe tener al menos 8 caracteres.")
+            try:
+                validate_password(val)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(list(exc.messages))
+        return val
+
+
+class CrearResidenteDirectoView(APIView):
+    permission_classes = [IsAdminCondominio]
+
+    def post(self, request):
+        ser = CrearResidenteDirectoSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+
+        condo = request.condominio
+        inm = get_object_or_404(Inmueble.objects.filter(condominio=condo), pk=v["inmueble_id"])
+        email = v["email"]
+        raw_password = v.get("password") or ""
+        generada = False
+        if not raw_password:
+            raw_password = f"Cg{secrets.token_hex(4).upper()}!"
+            generada = True
+
+        with transaction.atomic():
+            usuario = Usuario.objects.filter(email__iexact=email).first()
+            if usuario is None:
+                usuario = Usuario.objects.create_user(
+                    email=email,
+                    password=raw_password,
+                    nombre_completo=v["nombre_completo"].strip(),
+                    telefono=v.get("telefono", "").strip(),
+                    email_verificado=True,
+                )
+            else:
+                usuario.nombre_completo = v["nombre_completo"].strip() or usuario.nombre_completo
+                if v.get("telefono", "").strip():
+                    usuario.telefono = v["telefono"].strip()
+                if not usuario.has_usable_password() or v.get("password"):
+                    usuario.set_password(raw_password)
+                usuario.email_verificado = True
+                usuario.save()
+
+            inm_fields = ["actualizado_en"]
+            if v["rol"] == SolicitudAccesoResidente.RolSolicitado.PROPIETARIO:
+                inm.propietario = usuario
+                inm_fields.append("propietario")
+                if inm.estado_ocupacion == Inmueble.EstadoOcupacion.SIN_INQUILINO:
+                    inm.estado_ocupacion = Inmueble.EstadoOcupacion.OCUPADO
+                    inm_fields.append("estado_ocupacion")
+            else:
+                inm.inquilino = usuario
+                inm_fields.append("inquilino")
+                if inm.estado_ocupacion == Inmueble.EstadoOcupacion.SIN_INQUILINO:
+                    inm.estado_ocupacion = Inmueble.EstadoOcupacion.ALQUILADO
+                    inm_fields.append("estado_ocupacion")
+            inm.save(update_fields=inm_fields)
+
+            membresia = MiembroCondominio.objects.filter(usuario=usuario, condominio=condo).first()
+            if membresia is None:
+                MiembroCondominio.objects.create(
+                    usuario=usuario, condominio=condo, rol=v["rol"], activo=True
+                )
+            else:
+                update_m = []
+                if not membresia.activo:
+                    membresia.activo = True
+                    update_m.append("activo")
+                if membresia.rol not in ADMIN_ROLES and membresia.rol != v["rol"]:
+                    membresia.rol = v["rol"]
+                    update_m.append("rol")
+                if update_m:
+                    membresia.save(update_fields=update_m)
+
+            registrar_auditoria(
+                request.user,
+                inm,
+                "crear_residente_directo",
+                None,
+                {"email": usuario.email, "inmueble": str(inm), "rol": v["rol"]},
+                condominio_id=condo.id,
+            )
+
+        try:
+            portal = _portal_url()
+            asunto = f"[{condo.nombre}] Bienvenido al Portal de Residentes"
+            texto = (
+                f"Hola {usuario.nombre_completo},\n\n"
+                f"La administración de {condo.nombre} creó tu cuenta de residente para el inmueble {inm}.\n"
+                f"- Correo: {usuario.email}\n"
+                f"- Contraseña temporal: {raw_password}\n\n"
+                f"Ingresa al portal en: {portal}\n"
+            )
+            cuerpo = (
+                f"<p>Hola <strong>{escape(usuario.nombre_completo)}</strong>,</p>"
+                f"<p>Se activó tu cuenta de residente en <strong>{escape(condo.nombre)}</strong> "
+                f"para el inmueble <strong>{escape(str(inm))}</strong>.</p>"
+                f"<p><strong>Correo:</strong> {escape(usuario.email)}<br/>"
+                f"<strong>Contraseña temporal:</strong> <code>{escape(raw_password)}</code></p>"
+            )
+            enviar_correo_condominio(condo, [usuario.email], asunto, texto, _wrap_html("Bienvenido al Portal", condo.nombre, cuerpo))
+        except Exception:
+            logger.exception("Error enviando bienvenida a residente directo %s", usuario.email)
+
+        return Response(
+            {
+                "detail": f"Residente {usuario.nombre_completo} vinculado correctamente a {inm}.",
+                "usuario_id": str(usuario.id),
+                "email": usuario.email,
+                "nombre_completo": usuario.nombre_completo,
+                "rol": v["rol"],
+                "inmueble_label": str(inm),
+                "password_temporal": raw_password if generada else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
 router = DefaultRouter()
 router.register("condominios", CondominioViewSet, basename="condominio")
 router.register("inmuebles", InmuebleViewSet, basename="inmueble")
 router.register("grupos-inmuebles", GrupoInmuebleViewSet, basename="grupo-inmueble")
 urlpatterns = [
+    path(
+        "condominios/<uuid:pk>/regenerar-codigo/",
+        RegenerarCodigoInvitacionView.as_view(),
+        name="condominio-regenerar-codigo",
+    ),
+    path("residentes/solicitudes/", SolicitudAccesoListView.as_view(), name="residentes-solicitudes"),
+    path(
+        "residentes/solicitudes/<uuid:pk>/resolver/",
+        ResolverSolicitudAccesoView.as_view(),
+        name="residentes-solicitudes-resolver",
+    ),
+    path("residentes/crear-directo/", CrearResidenteDirectoView.as_view(), name="residentes-crear-directo"),
     path("inmuebles/plantilla.xlsx", PlantillaInmueblesView.as_view(), name="inmuebles-plantilla"),
     path("inmuebles/importar/", ImportarInmueblesView.as_view(), name="inmuebles-importar"),
     path("cuentas-bancarias/", CuentaBancariaListCreateView.as_view(), name="cuentas-bancarias-list"),

@@ -20,6 +20,8 @@ export interface CondominioResumen {
   porcentaje_fondo_reserva: string;
   dia_vencimiento: number;
   es_demo?: boolean;
+  codigo_invitacion?: string;
+  registro_residentes_activo?: boolean;
 }
 
 export interface Membresia {
@@ -476,5 +478,34 @@ export interface ConfiguracionCorreo {
   adjuntar_pdf: boolean;
   tiene_api_key: boolean;
   tiene_smtp_password: boolean;
+}
+
+export interface SolicitudAccesoResidente {
+  id: string;
+  usuario: string;
+  usuario_email: string;
+  usuario_nombre: string;
+  usuario_telefono: string;
+  inmueble: string;
+  inmueble_label: string;
+  rol_solicitado: "propietario" | "inquilino";
+  estado: "pendiente" | "aprobada" | "rechazada";
+  motivo_rechazo: string;
+  revisado_por_nombre: string | null;
+  revisado_en: string | null;
+  creado_en: string;
+}
+
+export interface UnirseInfoResponse {
+  condominio_id: string;
+  condominio_nombre: string;
+  tipo_propiedad: TipoPropiedad;
+  codigo_invitacion: string;
+  inmuebles: Array<{
+    id: string;
+    label: string;
+    torre_o_zona: string;
+    identificador: string;
+  }>;
 }
 

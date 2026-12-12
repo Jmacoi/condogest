@@ -152,14 +152,25 @@ export default function LoginPage() {
               <span>Acceso seguro multi-tenant con precisión contable</span>
             </div>
 
-            <div className="mt-4 text-center text-xs text-[var(--neu-text-secondary)]">
-              ¿Nuevo en CondoGest?{" "}
-              <Link
-                href="/registro"
-                className="font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors"
-              >
-                Crear cuenta y probar Modo Demo
-              </Link>
+            <div className="mt-4 space-y-1.5 text-center text-xs text-[var(--neu-text-secondary)]">
+              <div>
+                ¿Nuevo en CondoGest?{" "}
+                <Link
+                  href="/registro"
+                  className="font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors"
+                >
+                  Crear cuenta y probar Modo Demo
+                </Link>
+              </div>
+              <div>
+                ¿Eres residente?{" "}
+                <Link
+                  href="/unirse"
+                  className="font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors"
+                >
+                  Únete con el código de tu condominio
+                </Link>
+              </div>
             </div>
           </CardContent>
         </Card>

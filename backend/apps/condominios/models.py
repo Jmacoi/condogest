@@ -1,9 +1,21 @@
+import re
+import secrets
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
 from apps.core.crypto import EncryptedCharField, EncryptedTextField
 from apps.core.models import TenantModel, TimeStampedModel
+
+_INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def generar_codigo_invitacion(nombre: str = "") -> str:
+    limpio = re.sub(r"[^A-Za-z0-9]", "", (nombre or "").upper())
+    prefijo = (limpio[:4] or "COND").ljust(4, "X")
+    sufijo = "".join(secrets.choice(_INVITE_ALPHABET) for _ in range(4))
+    return f"{prefijo}-{sufijo}"
 
 
 class Moneda(models.TextChoices):
@@ -37,6 +49,17 @@ class Condominio(TimeStampedModel):
     dia_vencimiento = models.PositiveSmallIntegerField(default=5)
     activo = models.BooleanField(default=True)
     es_demo = models.BooleanField(default=False)
+    codigo_invitacion = models.CharField(max_length=24, unique=True, blank=True)
+    registro_residentes_activo = models.BooleanField(default=True)
+
+    def save(self, *args, **kwargs):
+        if not self.codigo_invitacion:
+            for _ in range(20):
+                candidato = generar_codigo_invitacion(self.nombre)
+                if not Condominio.objects.filter(codigo_invitacion=candidato).exclude(pk=self.pk).exists():
+                    self.codigo_invitacion = candidato
+                    break
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.nombre

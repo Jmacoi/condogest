@@ -3,7 +3,7 @@ from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 
 from apps.core.crypto import EncryptedCharField
-from apps.core.models import TimeStampedModel, UUIDModel
+from apps.core.models import TenantModel, TimeStampedModel, UUIDModel
 
 
 class UsuarioManager(BaseUserManager):
@@ -64,3 +64,34 @@ class MiembroCondominio(TimeStampedModel):
         constraints = [
             models.UniqueConstraint(fields=["usuario", "condominio"], name="uniq_usuario_condominio")
         ]
+
+
+class SolicitudAccesoResidente(TenantModel):
+    class RolSolicitado(models.TextChoices):
+        PROPIETARIO = "propietario", "Propietario"
+        INQUILINO = "inquilino", "Inquilino"
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        APROBADA = "aprobada", "Aprobada"
+        RECHAZADA = "rechazada", "Rechazada"
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="solicitudes_acceso")
+    inmueble = models.ForeignKey(
+        "condominios.Inmueble", on_delete=models.PROTECT, related_name="solicitudes_acceso"
+    )
+    rol_solicitado = models.CharField(
+        max_length=20, choices=RolSolicitado.choices, default=RolSolicitado.PROPIETARIO
+    )
+    estado = models.CharField(max_length=15, choices=Estado.choices, default=Estado.PENDIENTE)
+    revisado_por = models.ForeignKey(
+        Usuario, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitudes_revisadas"
+    )
+    motivo_rechazo = models.CharField(max_length=255, blank=True, default="")
+    revisado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creado_en"]
+
+    def __str__(self):
+        return f"{self.usuario.email} -> {self.inmueble} ({self.estado})"
