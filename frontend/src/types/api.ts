@@ -413,3 +413,48 @@ export interface ReunionCondominio {
   creado_en: string;
 }
 
+export type CargoEmpleado =
+  | "conserje"
+  | "vigilancia"
+  | "mantenimiento"
+  | "jardineria"
+  | "administracion"
+  | "otro";
+export type FrecuenciaPagoEmpleado = "mensual" | "quincenal" | "semanal";
+
+export interface Empleado {
+  id: string;
+  nombre_completo: string;
+  documento_identidad: string;
+  cargo: CargoEmpleado;
+  cargo_label: string;
+  telefono: string;
+  datos_pago: string;
+  salario_mensual_base: string;
+  frecuencia_pago: FrecuenciaPagoEmpleado;
+  frecuencia_label: string;
+  fecha_ingreso: string;
+  activo: boolean;
+  creado_en: string;
+}
+
+export interface PagoNomina {
+  id: string;
+  empleado: string;
+  empleado_nombre: string;
+  empleado_cargo: string;
+  fecha_pago: string;
+  concepto: string;
+  metodo: MetodoPago;
+  moneda_original: MonedaOriginal;
+  monto_original: string;
+  tasa_aplicada: string;
+  monto_equivalente_base: string;
+  referencia: string;
+  estado: "pagado" | "anulado";
+  motivo_anulacion: string;
+  registrado_por_nombre: string;
+  gasto_asociado: string | null;
+  creado_en: string;
+}
+

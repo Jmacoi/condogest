@@ -81,6 +81,7 @@ urlpatterns = [
     path("api/", include("apps.pagos.urls")),
     path("api/", include("apps.suscripciones.urls")),
     path("api/", include("apps.comunidad.urls")),
+    path("api/", include("apps.nomina.urls")),
 ]
 
 if settings.DEBUG:
