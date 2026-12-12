@@ -134,7 +134,7 @@ export default function AuditoriaPage() {
 
       {/* Filtros */}
       <Card>
-        <CardContent className="pt-5">
+        <CardContent className="pt-5 sm:pt-6">
           <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <Label htmlFor="aud-accion">Acción</Label>

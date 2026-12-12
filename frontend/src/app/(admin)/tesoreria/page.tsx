@@ -280,36 +280,40 @@ export default function TesoreriaPage() {
       )}
 
       {/* KPIs principales */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                Total en Cuentas ({base})
-              </p>
-              <Wallet className="h-4 w-4 text-[var(--neu-accent)]" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription className="font-medium text-[var(--neu-text-secondary)]">
+              Total en Cuentas ({base})
+            </CardDescription>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+              <Wallet className="h-4 w-4" />
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
               {formatMoney(resumen?.total_cuentas_base ?? 0, base)}
             </p>
-            <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">
+            <p className="mt-2 text-xs text-[var(--neu-text-secondary)]">
               {cuentas.length} cuenta(s) registrada(s)
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                Fondo de Reserva ({base})
-              </p>
-              <PiggyBank className="h-4 w-4 text-[var(--neu-accent)]" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription className="font-medium text-[var(--neu-text-secondary)]">
+              Fondo de Reserva ({base})
+            </CardDescription>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+              <PiggyBank className="h-4 w-4" />
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--neu-accent)]">
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums text-[var(--neu-accent)]">
               {formatMoney(resumen?.fondo_reserva.saldo_base ?? 0, base)}
             </p>
-            <p className="mt-1 text-xs text-[var(--neu-text-secondary)] tabular-nums">
+            <p className="mt-2 text-xs text-[var(--neu-text-secondary)] tabular-nums">
               Aportes: {formatMoney(resumen?.fondo_reserva.aportes_base ?? 0, base)} • Retiros:{" "}
               {formatMoney(resumen?.fondo_reserva.retiros_base ?? 0, base)}
             </p>
@@ -317,32 +321,36 @@ export default function TesoreriaPage() {
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                Ingresos Activos
-              </p>
-              <ArrowDownLeft className="h-4 w-4 text-[var(--neu-accent)]" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription className="font-medium text-[var(--neu-text-secondary)]">
+              Ingresos Activos
+            </CardDescription>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+              <ArrowDownLeft className="h-4 w-4" />
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
               {formatMoney(resumen?.total_ingresos_base ?? 0, base)}
             </p>
-            <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">Entradas y ajustes</p>
+            <p className="mt-2 text-xs text-[var(--neu-text-secondary)]">Entradas y ajustes</p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                Egresos Activos
-              </p>
-              <ArrowUpRight className="h-4 w-4 text-[var(--neu-danger)]" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardDescription className="font-medium text-[var(--neu-text-secondary)]">
+              Egresos Activos
+            </CardDescription>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-danger)]">
+              <ArrowUpRight className="h-4 w-4" />
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
               {formatMoney(resumen?.total_egresos_base ?? 0, base)}
             </p>
-            <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">Salidas y gastos</p>
+            <p className="mt-2 text-xs text-[var(--neu-text-secondary)]">Salidas y gastos</p>
           </CardContent>
         </Card>
       </div>
