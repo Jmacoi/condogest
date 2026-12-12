@@ -15,3 +15,5 @@ pytest
 pytest-django
 weasyprint
 openpyxl
+django-storages[s3]
+boto3
