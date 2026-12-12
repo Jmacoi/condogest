@@ -24,6 +24,7 @@ import { useAuth } from "@/lib/auth-context";
 import { cn, isAdminRole, ROL_LABELS } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { CrearCondominioForm, CrearCondominioModal } from "@/components/condominio/crear-condominio-modal";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -41,6 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [createCondoOpen, setCreateCondoOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -67,38 +69,40 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const planActivado =
       typeof window !== "undefined" ? sessionStorage.getItem("condo_onboarding_plan") : null;
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[var(--neu-bg)] p-4">
+      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[var(--neu-bg)] px-4 py-10">
         <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeToggle />
         </div>
-        <div className="neu-surface w-full max-w-lg p-6 sm:p-8 text-center space-y-5">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
-            <CheckCircle2 className="h-7 w-7" />
-          </div>
-          <div className="space-y-2">
+        <div className="neu-surface w-full max-w-xl p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+              <Building2 className="h-7 w-7" />
+            </div>
             <h1 className="text-2xl font-bold tracking-tight text-[var(--neu-text-primary)]">
-              ¡Entorno Demo Limpiado!
+              Crear nuevo condominio
             </h1>
             {planActivado && (
-              <div className="flex justify-center">
+              <div className="flex justify-center pt-1">
                 <Badge variant="success">Plan activado: {planActivado}</Badge>
               </div>
             )}
             <p className="text-sm text-[var(--neu-text-secondary)]">
-              Los datos de prueba han sido retirados. Tu cuenta está lista para crear tu primer condominio o propiedad
-              real con datos desde cero.
+              Registra los datos de tu condominio para comenzar a operar con información real.
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+
+          <CrearCondominioForm onSuccess={() => router.replace("/dashboard")} />
+
+          <div className="flex justify-center pt-1">
             <button
               type="button"
               onClick={() => {
                 logout();
                 router.replace("/login");
               }}
-              className="neu-button neu-button--danger text-sm"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-danger)] transition-colors cursor-pointer"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" />
               Cerrar sesión
             </button>
           </div>
@@ -268,7 +272,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <select
                   id="condominio-selector"
                   value={condo.id}
-                  onChange={(e) => setActiveCondominioId(e.target.value)}
+                  onChange={(e) => {
+                    if (e.target.value === "__create__") {
+                      if (condo.es_demo) {
+                        router.push("/plan");
+                      } else {
+                        setCreateCondoOpen(true);
+                      }
+                      return;
+                    }
+                    setActiveCondominioId(e.target.value);
+                  }}
                   className="neu-input h-11 min-h-0 w-full appearance-none py-2 pl-3.5 pr-9 text-sm font-semibold cursor-pointer sm:max-w-xs truncate"
                 >
                   {user.membresias.map((m) => (
@@ -276,6 +290,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       {m.condominio.nombre} ({m.condominio.moneda_base})
                     </option>
                   ))}
+                  <option value="__create__">+ Crear nuevo condominio</option>
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-[var(--neu-text-secondary)]" />
               </div>
@@ -339,6 +354,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {children}
         </main>
       </div>
+      <CrearCondominioModal
+        open={createCondoOpen}
+        onClose={() => setCreateCondoOpen(false)}
+        onSuccess={() => router.replace("/dashboard")}
+      />
     </div>
   );
 }

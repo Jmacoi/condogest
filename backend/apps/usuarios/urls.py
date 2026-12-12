@@ -31,6 +31,7 @@ class CondominioResumenSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "nombre",
+            "tipo_propiedad",
             "rif",
             "direccion",
             "moneda_base",

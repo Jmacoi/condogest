@@ -17,7 +17,18 @@ class Condominio(TimeStampedModel):
         CUOTA_FIJA = "cuota_fija"
         MIXTO = "mixto"
 
+    class TipoPropiedad(models.TextChoices):
+        EDIFICIO = "edificio", "Edificio"
+        CENTRO_COMERCIAL = "centro_comercial", "Centro Comercial"
+        URBANIZACION = "urbanizacion", "Urbanización"
+        TORRE = "torre", "Torre"
+        CONDOMINIO = "condominio", "Condominio"
+        MIXTO = "mixto", "Mixto"
+
     nombre = models.CharField(max_length=150)
+    tipo_propiedad = models.CharField(
+        max_length=20, choices=TipoPropiedad.choices, default=TipoPropiedad.CONDOMINIO
+    )
     rif = models.CharField(max_length=20, unique=True)
     direccion = models.TextField(blank=True)
     moneda_base = models.CharField(max_length=3, choices=Moneda.choices, default=Moneda.USD)

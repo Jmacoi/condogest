@@ -1,10 +1,18 @@
 export type MonedaBase = "USD" | "EUR";
 export type MonedaOriginal = "VES" | "USD" | "EUR";
 export type RolUsuario = "superadmin" | "administrador" | "junta" | "propietario" | "inquilino";
+export type TipoPropiedad =
+  | "edificio"
+  | "centro_comercial"
+  | "urbanizacion"
+  | "torre"
+  | "condominio"
+  | "mixto";
 
 export interface CondominioResumen {
   id: string;
   nombre: string;
+  tipo_propiedad?: TipoPropiedad;
   rif: string;
   direccion: string;
   moneda_base: MonedaBase;

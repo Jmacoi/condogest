@@ -7,19 +7,22 @@ from django.urls import path
 from rest_framework import serializers, status, viewsets
 from rest_framework.generics import get_object_or_404
 from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.routers import DefaultRouter
 from rest_framework.views import APIView
 
+from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError, q2
 from apps.finanzas.models import AvisoCobro
 from apps.finanzas.services import _ids_grupo_y_descendientes
-from apps.suscripciones.services import verificar_cupo_inmuebles
+from apps.suscripciones.models import PlanSuscripcion, SuscripcionCondominio
+from apps.suscripciones.services import asegurar_planes_default, verificar_cupo_inmuebles
 from apps.usuarios.models import MiembroCondominio, Rol, Usuario
 from apps.usuarios.permissions import IsCondominioMember
 
 from .importador import ImportacionError, importar_inmuebles
-from .models import CuentaBancariaCondominio, GrupoInmueble, Inmueble
+from .models import Condominio, CuentaBancariaCondominio, GrupoInmueble, Inmueble, Moneda
 from .plantilla import XLSX_CONTENT_TYPE, generar_plantilla_inmuebles_xlsx
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -335,7 +338,223 @@ class DesactivarCuentaBancariaView(APIView):
         return Response(CuentaBancariaSerializer(cuenta).data)
 
 
+class CondominioWriteSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=150)
+    tipo_propiedad = serializers.ChoiceField(
+        choices=Condominio.TipoPropiedad.choices,
+        default=Condominio.TipoPropiedad.CONDOMINIO,
+    )
+    rif = serializers.CharField(max_length=20)
+    direccion = serializers.CharField(required=False, allow_blank=True, default="")
+    moneda_base = serializers.ChoiceField(choices=Moneda.choices, default=Moneda.USD)
+    porcentaje_fondo_reserva = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        max_value=Decimal("100.00"),
+        required=False,
+        default=Decimal("0.00"),
+    )
+    dia_vencimiento = serializers.IntegerField(min_value=1, max_value=28, required=False, default=5)
+    plan_codigo = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+
+    def validate_nombre(self, value: str) -> str:
+        clean = value.strip()
+        if len(clean) < 2:
+            raise serializers.ValidationError("Ingresa un nombre válido para el condominio.")
+        return clean
+
+    def validate_rif(self, value: str) -> str:
+        clean = value.strip().upper()
+        if len(clean) < 4:
+            raise serializers.ValidationError("Ingresa un RIF o identificador fiscal válido.")
+        return clean
+
+
+class CondominioViewSet(viewsets.ViewSet):
+    permission_classes = [IsAuthenticated]
+
+    def list(self, request):
+        from apps.usuarios.urls import CondominioResumenSerializer
+
+        qs = (
+            Condominio.objects.filter(
+                activo=True,
+                miembros__usuario=request.user,
+                miembros__activo=True,
+            )
+            .distinct()
+            .order_by("nombre")
+        )
+        return Response(CondominioResumenSerializer(qs, many=True).data)
+
+    def retrieve(self, request, pk=None):
+        from apps.usuarios.urls import CondominioResumenSerializer
+
+        miembro = (
+            MiembroCondominio.objects.select_related("condominio")
+            .filter(usuario=request.user, condominio_id=pk, activo=True, condominio__activo=True)
+            .first()
+        )
+        if miembro is None:
+            return Response({"detail": "No tienes acceso a este condominio."}, status=status.HTTP_403_FORBIDDEN)
+        return Response(CondominioResumenSerializer(miembro.condominio).data)
+
+    def create(self, request):
+        from apps.usuarios.urls import CondominioResumenSerializer, _serialize_me
+
+        if not getattr(request.user, "email_verificado", False):
+            return Response(
+                {"detail": "Debes verificar tu correo electrónico antes de crear un nuevo condominio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        membresias_activas = list(
+            MiembroCondominio.objects.select_related("condominio").filter(
+                usuario=request.user, activo=True, condominio__activo=True
+            )
+        )
+        if membresias_activas and all(m.condominio.es_demo for m in membresias_activas):
+            return Response(
+                {"detail": "Estás en Modo Demo. Activa un plan real primero para crear tu condominio."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        ser = CondominioWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+
+        if Condominio.objects.filter(rif__iexact=v["rif"]).exists():
+            return Response(
+                {"detail": "Ya existe un condominio registrado con este RIF."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            asegurar_planes_default()
+            plan_codigo = (v.get("plan_codigo") or "").strip()
+            plan = (
+                PlanSuscripcion.objects.filter(codigo=plan_codigo, activo=True).first()
+                if plan_codigo
+                else None
+            ) or PlanSuscripcion.objects.get(codigo="residencial")
+
+            condo = Condominio.objects.create(
+                nombre=v["nombre"],
+                tipo_propiedad=v["tipo_propiedad"],
+                rif=v["rif"],
+                direccion=v.get("direccion", "").strip(),
+                moneda_base=v["moneda_base"],
+                porcentaje_fondo_reserva=v.get("porcentaje_fondo_reserva", Decimal("0.00")),
+                dia_vencimiento=v.get("dia_vencimiento", 5),
+                activo=True,
+                es_demo=False,
+            )
+            MiembroCondominio.objects.create(
+                usuario=request.user,
+                condominio=condo,
+                rol=Rol.ADMINISTRADOR,
+                activo=True,
+            )
+            SuscripcionCondominio.objects.create(
+                condominio=condo,
+                plan=plan,
+                estado=SuscripcionCondominio.Estado.ACTIVA,
+            )
+            registrar_auditoria(
+                request.user,
+                condo,
+                "crear_condominio",
+                None,
+                {"nombre": condo.nombre, "rif": condo.rif, "tipo_propiedad": condo.tipo_propiedad, "plan": plan.codigo},
+                condominio_id=condo.id,
+            )
+
+        return Response(
+            {
+                "condominio": CondominioResumenSerializer(condo).data,
+                "usuario": _serialize_me(request.user),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request, pk=None):
+        from apps.usuarios.urls import CondominioResumenSerializer, _serialize_me
+
+        miembro = (
+            MiembroCondominio.objects.select_related("condominio")
+            .filter(
+                usuario=request.user,
+                condominio_id=pk,
+                activo=True,
+                condominio__activo=True,
+                rol__in=WRITE_ADMIN_ROLES,
+            )
+            .first()
+        )
+        if miembro is None:
+            return Response(
+                {"detail": "Solo administradores de este condominio pueden editarlo."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        condo = miembro.condominio
+        ser = CondominioWriteSerializer(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+
+        if "rif" in v and Condominio.objects.filter(rif__iexact=v["rif"]).exclude(pk=condo.pk).exists():
+            return Response(
+                {"detail": "Ya existe otro condominio registrado con este RIF."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        antes = {
+            "nombre": condo.nombre,
+            "tipo_propiedad": condo.tipo_propiedad,
+            "rif": condo.rif,
+            "direccion": condo.direccion,
+            "moneda_base": condo.moneda_base,
+            "porcentaje_fondo_reserva": str(condo.porcentaje_fondo_reserva),
+        }
+        for field in (
+            "nombre",
+            "tipo_propiedad",
+            "rif",
+            "direccion",
+            "moneda_base",
+            "porcentaje_fondo_reserva",
+            "dia_vencimiento",
+        ):
+            if field in v:
+                val = v[field].strip() if isinstance(v[field], str) else v[field]
+                setattr(condo, field, val)
+        condo.save()
+        registrar_auditoria(
+            request.user,
+            condo,
+            "editar_condominio",
+            antes,
+            {
+                "nombre": condo.nombre,
+                "tipo_propiedad": condo.tipo_propiedad,
+                "rif": condo.rif,
+                "direccion": condo.direccion,
+                "moneda_base": condo.moneda_base,
+                "porcentaje_fondo_reserva": str(condo.porcentaje_fondo_reserva),
+            },
+            condominio_id=condo.id,
+        )
+        return Response(
+            {
+                "condominio": CondominioResumenSerializer(condo).data,
+                "usuario": _serialize_me(request.user),
+            }
+        )
+
+
 router = DefaultRouter()
+router.register("condominios", CondominioViewSet, basename="condominio")
 router.register("inmuebles", InmuebleViewSet, basename="inmueble")
 router.register("grupos-inmuebles", GrupoInmuebleViewSet, basename="grupo-inmueble")
 urlpatterns = [

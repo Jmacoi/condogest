@@ -111,6 +111,7 @@ export default function PlanYSeguridadPage() {
       });
       if (typeof window !== "undefined") {
         sessionStorage.setItem("condo_onboarding_plan", demoPlanToConfirm.nombre);
+        sessionStorage.setItem("condo_onboarding_plan_codigo", demoPlanToConfirm.codigo);
       }
       setDemoPlanToConfirm(null);
       if (res.data.usuario) {
