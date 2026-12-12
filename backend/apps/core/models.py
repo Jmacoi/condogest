@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from apps.core.crypto import EncryptedCharField
+
 
 class ProtectedDeleteError(Exception):
     """Se intentó un DELETE físico sobre un registro inmutable."""
@@ -108,3 +110,33 @@ class HistorialNotificacion(NoDeleteModel, TenantModel):
     class Meta:
         ordering = ["-creado_en"]
         indexes = [models.Index(fields=["condominio", "inmueble", "tipo", "creado_en"])]
+
+
+class ConfiguracionCorreo(TimeStampedModel):
+    class Proveedor(models.TextChoices):
+        SISTEMA = "sistema", "Correo del Sistema (Resend / Global)"
+        RESEND = "resend", "Resend API propio"
+        SMTP = "smtp", "Servidor SMTP propio"
+
+    condominio = models.OneToOneField(
+        "condominios.Condominio", on_delete=models.CASCADE, related_name="configuracion_correo"
+    )
+    proveedor = models.CharField(
+        max_length=15, choices=Proveedor.choices, default=Proveedor.SISTEMA
+    )
+    nombre_remitente = models.CharField(max_length=120, blank=True, default="")
+    correo_respuesta = models.EmailField(blank=True, default="")
+    remitente_personalizado = models.CharField(max_length=160, blank=True, default="")
+    api_key_cifrada = EncryptedCharField(blank=True, default="")
+    smtp_host = models.CharField(max_length=150, blank=True, default="")
+    smtp_port = models.PositiveSmallIntegerField(default=587)
+    smtp_user = models.CharField(max_length=150, blank=True, default="")
+    smtp_password_cifrada = EncryptedCharField(blank=True, default="")
+    smtp_use_tls = models.BooleanField(default=True)
+    enviar_aviso_al_emitir = models.BooleanField(default=True)
+    enviar_recibo_al_aprobar = models.BooleanField(default=True)
+    notificar_pago_rechazado = models.BooleanField(default=True)
+    adjuntar_pdf = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"Correo {self.condominio} ({self.proveedor})"

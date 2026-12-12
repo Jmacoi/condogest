@@ -16,9 +16,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.condominios.models import GrupoInmueble, Inmueble
-from apps.core.models import HistorialNotificacion, PoliticaCobranza
+from apps.core.models import ConfiguracionCorreo, HistorialNotificacion, PoliticaCobranza
 from apps.core.money import ServicioError, q2
-from apps.core.notificaciones import ejecutar_cobranza_condominio, obtener_politica_cobranza
+from apps.core.notificaciones import (
+    ejecutar_cobranza_condominio,
+    enviar_correo_prueba,
+    obtener_configuracion_correo,
+    obtener_politica_cobranza,
+)
 from apps.pagos.models import Pago
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
@@ -646,9 +651,91 @@ class NotificarMorososView(APIView):
         return Response(resumen, status=status.HTTP_200_OK)
 
 
+class ConfiguracionCorreoSerializer(serializers.ModelSerializer):
+    tiene_api_key = serializers.SerializerMethodField()
+    tiene_smtp_password = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConfiguracionCorreo
+        fields = [
+            "id",
+            "proveedor",
+            "nombre_remitente",
+            "correo_respuesta",
+            "remitente_personalizado",
+            "smtp_host",
+            "smtp_port",
+            "smtp_user",
+            "smtp_use_tls",
+            "enviar_aviso_al_emitir",
+            "enviar_recibo_al_aprobar",
+            "notificar_pago_rechazado",
+            "adjuntar_pdf",
+            "tiene_api_key",
+            "tiene_smtp_password",
+        ]
+
+    def get_tiene_api_key(self, obj) -> bool:
+        return bool((obj.api_key_cifrada or "").strip())
+
+    def get_tiene_smtp_password(self, obj) -> bool:
+        return bool((obj.smtp_password_cifrada or "").strip())
+
+
+class ConfiguracionCorreoView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        cfg = obtener_configuracion_correo(request.condominio)
+        return Response(ConfiguracionCorreoSerializer(cfg).data)
+
+    def put(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            return Response(
+                {"detail": "Solo administradores pueden modificar la configuración de correo."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        cfg = obtener_configuracion_correo(request.condominio)
+        ser = ConfiguracionCorreoSerializer(cfg, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+
+        # Credenciales sensibles: solo actualizar si el admin envió un valor nuevo no vacío
+        updated_secrets = []
+        if "api_key" in request.data and str(request.data.get("api_key") or "").strip():
+            cfg.api_key_cifrada = str(request.data["api_key"]).strip()
+            updated_secrets.append("api_key_cifrada")
+        if "smtp_password" in request.data and str(request.data.get("smtp_password") or "").strip():
+            cfg.smtp_password_cifrada = str(request.data["smtp_password"]).strip()
+            updated_secrets.append("smtp_password_cifrada")
+        if updated_secrets:
+            cfg.save(update_fields=[*updated_secrets, "actualizado_en"])
+
+        return Response(ConfiguracionCorreoSerializer(cfg).data)
+
+
+class ProbarCorreoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request):
+        destino = (request.data.get("email_destino") or request.user.email or "").strip()
+        if not destino:
+            return Response({"detail": "Indica un correo electrónico de destino."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            enviados = enviar_correo_prueba(request.condominio, destino)
+        except Exception as exc:
+            return Response(
+                {"detail": f"Error enviando correo de prueba: {exc}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"detail": f"Correo de prueba enviado a {destino}.", "enviados": enviados})
+
+
 urlpatterns = [
     path("tasas/hoy/", TasasHoyView.as_view(), name="tasas-hoy"),
     path("tasas/sincronizar/", SincronizarTasasView.as_view(), name="tasas-sincronizar"),
+    path("correo/configuracion/", ConfiguracionCorreoView.as_view(), name="correo-configuracion"),
+    path("correo/probar/", ProbarCorreoView.as_view(), name="correo-probar"),
     path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
     path("periodos/<uuid:pk>/emitir/", EmitirPeriodoView.as_view(), name="periodos-emitir"),
     path("gastos/", GastoListCreateView.as_view(), name="gastos-list"),

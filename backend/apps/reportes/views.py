@@ -1,9 +1,12 @@
 from django.http import HttpResponse
+from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.parsers import MultiPartParser
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.notificaciones import notificar_aviso_emitido, notificar_pago_aprobado
 from apps.finanzas.models import AvisoCobro, Periodo
 from apps.pagos.models import Pago
 from apps.condominios.models import Inmueble
@@ -56,6 +59,47 @@ class ReciboPdfView(APIView):
         if pago.estado != Pago.Estado.APROBADO:
             raise ValidationError("Solo hay recibo de pagos aprobados.")
         return _descarga(pdf.recibo_pdf(pago), "application/pdf", f"recibo-{pago.id}.pdf")
+
+
+class EnviarAvisoCorreoView(APIView):
+    permission_classes = [IsCondominioAdmin]
+
+    def post(self, request, pk):
+        aviso = get_object_or_404(
+            AvisoCobro.objects.filter(condominio=request.condominio).select_related(
+                "condominio", "inmueble__propietario", "inmueble__inquilino", "periodo"
+            ),
+            pk=pk,
+        )
+        try:
+            enviados = notificar_aviso_emitido(aviso, forzar=True)
+        except Exception as exc:
+            return Response({"detail": f"Error enviando aviso por correo: {exc}"}, status=status.HTTP_400_BAD_REQUEST)
+        if enviados == 0:
+            return Response(
+                {"detail": "El inmueble no tiene correos registrados para enviar el aviso."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"detail": f"Aviso #{aviso.numero_recibo} enviado por correo ({enviados} destinatario/s)."})
+
+
+class EnviarReciboCorreoView(APIView):
+    permission_classes = [IsCondominioAdmin]
+
+    def post(self, request, pk):
+        pago = get_object_or_404(
+            Pago.objects.filter(condominio=request.condominio).select_related(
+                "condominio", "inmueble__propietario", "inmueble__inquilino", "usuario_reporta"
+            ),
+            pk=pk,
+        )
+        if pago.estado != Pago.Estado.APROBADO:
+            raise ValidationError("Solo se pueden enviar recibos de pagos aprobados.")
+        try:
+            enviados = notificar_pago_aprobado(pago, forzar=True)
+        except Exception as exc:
+            return Response({"detail": f"Error enviando recibo por correo: {exc}"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": f"Recibo enviado por correo ({enviados} destinatario/s)."})
 
 
 class SolvenciaPdfView(APIView):

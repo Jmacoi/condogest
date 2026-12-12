@@ -458,3 +458,23 @@ export interface PagoNomina {
   creado_en: string;
 }
 
+export type ProveedorCorreo = "sistema" | "resend" | "smtp";
+
+export interface ConfiguracionCorreo {
+  id: string;
+  proveedor: ProveedorCorreo;
+  nombre_remitente: string;
+  correo_respuesta: string;
+  remitente_personalizado: string;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_user: string;
+  smtp_use_tls: boolean;
+  enviar_aviso_al_emitir: boolean;
+  enviar_recibo_al_aprobar: boolean;
+  notificar_pago_rechazado: boolean;
+  adjuntar_pdf: boolean;
+  tiene_api_key: boolean;
+  tiene_smtp_password: boolean;
+}
+

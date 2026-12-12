@@ -13,12 +13,16 @@ import {
   AlertCircle,
   Ban,
   AlertTriangle,
+  Mail,
+  Send,
 } from "lucide-react";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type {
+  ConfiguracionCorreo,
   CuentaBancariaCondominio,
   PlanSuscripcion,
+  ProveedorCorreo,
   SuscripcionActualResponse,
   TipoCuentaBancaria,
 } from "@/types/api";
@@ -50,6 +54,28 @@ export default function PlanYSeguridadPage() {
   const [demoPlanToConfirm, setDemoPlanToConfirm] = useState<PlanSuscripcion | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // Configuración de correo (Fase 17)
+  const [correoCfg, setCorreoCfg] = useState<ConfiguracionCorreo | null>(null);
+  const [correoForm, setCorreoForm] = useState({
+    proveedor: "sistema" as ProveedorCorreo,
+    nombre_remitente: "",
+    correo_respuesta: "",
+    remitente_personalizado: "",
+    api_key: "",
+    smtp_host: "",
+    smtp_port: 587,
+    smtp_user: "",
+    smtp_password: "",
+    smtp_use_tls: true,
+    enviar_aviso_al_emitir: true,
+    enviar_recibo_al_aprobar: true,
+    notificar_pago_rechazado: true,
+    adjuntar_pdf: true,
+  });
+  const [savingCorreo, setSavingCorreo] = useState(false);
+  const [testEmail, setTestEmail] = useState("");
+  const [testingCorreo, setTestingCorreo] = useState(false);
+
   // Modal nueva cuenta bancaria cifrada
   const [cuentaOpen, setCuentaOpen] = useState(false);
   const [savingCuenta, setSavingCuenta] = useState(false);
@@ -66,18 +92,43 @@ export default function PlanYSeguridadPage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const [sRes, cRes] = await Promise.all([
+      const [sRes, cRes, mailRes] = await Promise.all([
         api.get<SuscripcionActualResponse>("/suscripcion/actual/"),
         api.get<CuentaBancariaCondominio[]>("/cuentas-bancarias/"),
+        api.get<ConfiguracionCorreo>("/correo/configuracion/"),
       ]);
       setData(sRes.data);
       setCuentas(cRes.data);
+      const mc = mailRes.data;
+      setCorreoCfg(mc);
+      setCorreoForm({
+        proveedor: mc.proveedor,
+        nombre_remitente: mc.nombre_remitente || "",
+        correo_respuesta: mc.correo_respuesta || "",
+        remitente_personalizado: mc.remitente_personalizado || "",
+        api_key: "",
+        smtp_host: mc.smtp_host || "",
+        smtp_port: mc.smtp_port || 587,
+        smtp_user: mc.smtp_user || "",
+        smtp_password: "",
+        smtp_use_tls: mc.smtp_use_tls,
+        enviar_aviso_al_emitir: mc.enviar_aviso_al_emitir,
+        enviar_recibo_al_aprobar: mc.enviar_recibo_al_aprobar,
+        notificar_pago_rechazado: mc.notificar_pago_rechazado,
+        adjuntar_pdf: mc.adjuntar_pdf,
+      });
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cargar la información del plan.") });
     } finally {
       setLoading(false);
     }
   }, [condoId]);
+
+  useEffect(() => {
+    if (user?.email && !testEmail) {
+      setTestEmail(user.email);
+    }
+  }, [user?.email, testEmail]);
 
   useEffect(() => {
     void loadAll();
@@ -160,6 +211,57 @@ export default function PlanYSeguridadPage() {
       await loadAll();
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo desactivar la cuenta.") });
+    }
+  }
+
+  async function handleGuardarCorreo(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingCorreo(true);
+    setFeedback(null);
+    try {
+      const payload: Record<string, unknown> = {
+        proveedor: correoForm.proveedor,
+        nombre_remitente: correoForm.nombre_remitente.trim(),
+        correo_respuesta: correoForm.correo_respuesta.trim(),
+        remitente_personalizado: correoForm.remitente_personalizado.trim(),
+        smtp_host: correoForm.smtp_host.trim(),
+        smtp_port: Number(correoForm.smtp_port) || 587,
+        smtp_user: correoForm.smtp_user.trim(),
+        smtp_use_tls: correoForm.smtp_use_tls,
+        enviar_aviso_al_emitir: correoForm.enviar_aviso_al_emitir,
+        enviar_recibo_al_aprobar: correoForm.enviar_recibo_al_aprobar,
+        notificar_pago_rechazado: correoForm.notificar_pago_rechazado,
+        adjuntar_pdf: correoForm.adjuntar_pdf,
+      };
+      if (correoForm.api_key.trim()) {
+        payload.api_key = correoForm.api_key.trim();
+      }
+      if (correoForm.smtp_password.trim()) {
+        payload.smtp_password = correoForm.smtp_password.trim();
+      }
+      const res = await api.put<ConfiguracionCorreo>("/correo/configuracion/", payload);
+      setCorreoCfg(res.data);
+      setCorreoForm((prev) => ({ ...prev, api_key: "", smtp_password: "" }));
+      setFeedback({ type: "success", text: "Configuración de correo guardada y cifrada correctamente." });
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo guardar la configuración de correo.") });
+    } finally {
+      setSavingCorreo(false);
+    }
+  }
+
+  async function handleProbarCorreo() {
+    setTestingCorreo(true);
+    setFeedback(null);
+    try {
+      const res = await api.post<{ detail: string }>("/correo/probar/", {
+        email_destino: testEmail.trim() || undefined,
+      });
+      setFeedback({ type: "success", text: res.data.detail || "Correo de prueba enviado." });
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo enviar el correo de prueba.") });
+    } finally {
+      setTestingCorreo(false);
     }
   }
 
@@ -315,6 +417,266 @@ export default function PlanYSeguridadPage() {
           );
         })}
       </div>
+
+      {/* Configuración de Correo (Avisos y Recibos) */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-[var(--neu-accent)]" />
+              Configuración de Correo (Avisos y Recibos)
+            </CardTitle>
+            <CardDescription>
+              Define el remitente, proveedor de envío (CondoGest, Resend o SMTP propio) y reglas automáticas de PDFs
+            </CardDescription>
+          </div>
+          <Badge variant="success" className="w-fit">
+            <Lock className="h-3 w-3" /> Credenciales cifradas
+          </Badge>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <form onSubmit={handleGuardarCorreo} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <Label htmlFor="mail-provider">Proveedor de Envío</Label>
+                <Select
+                  id="mail-provider"
+                  value={correoForm.proveedor}
+                  onChange={(e) =>
+                    setCorreoForm({ ...correoForm, proveedor: e.target.value as ProveedorCorreo })
+                  }
+                >
+                  <option value="sistema">Servicio de CondoGest (Recomendado)</option>
+                  <option value="resend">Cuenta Resend propia (API Key)</option>
+                  <option value="smtp">Servidor SMTP propio (Gmail / Corporativo)</option>
+                </Select>
+              </div>
+              <div className="min-w-0">
+                <Label htmlFor="mail-sender">Nombre del Remitente</Label>
+                <Input
+                  id="mail-sender"
+                  value={correoForm.nombre_remitente}
+                  onChange={(e) => setCorreoForm({ ...correoForm, nombre_remitente: e.target.value })}
+                  placeholder="Ej. Administración Res. El Parque"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <Label htmlFor="mail-replyto">Correo de Respuesta (Reply-To)</Label>
+                <Input
+                  id="mail-replyto"
+                  type="email"
+                  value={correoForm.correo_respuesta}
+                  onChange={(e) => setCorreoForm({ ...correoForm, correo_respuesta: e.target.value })}
+                  placeholder="junta@condominio.com"
+                />
+              </div>
+              {correoForm.proveedor !== "sistema" && (
+                <div className="min-w-0">
+                  <Label htmlFor="mail-from">Correo Remitente Verificado (opcional)</Label>
+                  <Input
+                    id="mail-from"
+                    type="email"
+                    value={correoForm.remitente_personalizado}
+                    onChange={(e) =>
+                      setCorreoForm({ ...correoForm, remitente_personalizado: e.target.value })
+                    }
+                    placeholder="avisos@tudominio.com"
+                  />
+                </div>
+              )}
+            </div>
+
+            {correoForm.proveedor === "resend" && (
+              <div className="neu-pressed rounded-2xl p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="mail-apikey" className="mb-0">
+                    API Key de Resend (AES-256)
+                  </Label>
+                  {correoCfg?.tiene_api_key && <Badge variant="success">Clave configurada</Badge>}
+                </div>
+                <Input
+                  id="mail-apikey"
+                  type="password"
+                  value={correoForm.api_key}
+                  onChange={(e) => setCorreoForm({ ...correoForm, api_key: e.target.value })}
+                  placeholder={
+                    correoCfg?.tiene_api_key
+                      ? "Dejar vacío para conservar la clave actual"
+                      : "re_xxxxxxxxxxxxxxxxx"
+                  }
+                />
+              </div>
+            )}
+
+            {correoForm.proveedor === "smtp" && (
+              <div className="neu-pressed rounded-2xl p-4 space-y-4">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="sm:col-span-2 min-w-0">
+                    <Label htmlFor="smtp-host">Servidor SMTP (Host)</Label>
+                    <Input
+                      id="smtp-host"
+                      value={correoForm.smtp_host}
+                      onChange={(e) => setCorreoForm({ ...correoForm, smtp_host: e.target.value })}
+                      placeholder="smtp.gmail.com"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <Label htmlFor="smtp-port">Puerto</Label>
+                    <Input
+                      id="smtp-port"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={correoForm.smtp_port}
+                      onChange={(e) =>
+                        setCorreoForm({ ...correoForm, smtp_port: Number(e.target.value) || 587 })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <Label htmlFor="smtp-user">Usuario SMTP</Label>
+                    <Input
+                      id="smtp-user"
+                      value={correoForm.smtp_user}
+                      onChange={(e) => setCorreoForm({ ...correoForm, smtp_user: e.target.value })}
+                      placeholder="administracion@gmail.com"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <Label htmlFor="smtp-pass" className="mb-0">
+                        Contraseña / App Password
+                      </Label>
+                      {correoCfg?.tiene_smtp_password && (
+                        <Badge variant="success">Configurada</Badge>
+                      )}
+                    </div>
+                    <Input
+                      id="smtp-pass"
+                      type="password"
+                      value={correoForm.smtp_password}
+                      onChange={(e) => setCorreoForm({ ...correoForm, smtp_password: e.target.value })}
+                      placeholder={
+                        correoCfg?.tiene_smtp_password
+                          ? "Dejar vacío para conservar actual"
+                          : "Contraseña de aplicación"
+                      }
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2.5 text-sm text-[var(--neu-text-primary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={correoForm.smtp_use_tls}
+                    onChange={(e) => setCorreoForm({ ...correoForm, smtp_use_tls: e.target.checked })}
+                    className="h-4 w-4 accent-[var(--neu-accent)]"
+                  />
+                  <span>Usar cifrado STARTTLS (recomendado para puerto 587)</span>
+                </label>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="neu-pressed flex items-start gap-3 rounded-2xl p-3.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={correoForm.enviar_aviso_al_emitir}
+                  onChange={(e) =>
+                    setCorreoForm({ ...correoForm, enviar_aviso_al_emitir: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--neu-accent)]"
+                />
+                <span className="text-xs sm:text-sm text-[var(--neu-text-primary)]">
+                  Enviar <strong>Aviso de Cobro</strong> automáticamente al emitir un periodo
+                </span>
+              </label>
+
+              <label className="neu-pressed flex items-start gap-3 rounded-2xl p-3.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={correoForm.enviar_recibo_al_aprobar}
+                  onChange={(e) =>
+                    setCorreoForm({ ...correoForm, enviar_recibo_al_aprobar: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--neu-accent)]"
+                />
+                <span className="text-xs sm:text-sm text-[var(--neu-text-primary)]">
+                  Enviar <strong>Recibo de Pago</strong> automáticamente al aprobar en conciliación
+                </span>
+              </label>
+
+              <label className="neu-pressed flex items-start gap-3 rounded-2xl p-3.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={correoForm.notificar_pago_rechazado}
+                  onChange={(e) =>
+                    setCorreoForm({ ...correoForm, notificar_pago_rechazado: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--neu-accent)]"
+                />
+                <span className="text-xs sm:text-sm text-[var(--neu-text-primary)]">
+                  Notificar al residente cuando un pago es <strong>rechazado</strong>
+                </span>
+              </label>
+
+              <label className="neu-pressed flex items-start gap-3 rounded-2xl p-3.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={correoForm.adjuntar_pdf}
+                  onChange={(e) => setCorreoForm({ ...correoForm, adjuntar_pdf: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--neu-accent)]"
+                />
+                <span className="text-xs sm:text-sm text-[var(--neu-text-primary)]">
+                  Adjuntar documento <strong>PDF oficial</strong> (Aviso o Recibo) en el correo
+                </span>
+              </label>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" variant="primary" disabled={savingCorreo}>
+                {savingCorreo ? "Guardando..." : "Guardar Configuración de Correo"}
+              </Button>
+            </div>
+          </form>
+
+          {/* Envío de correo de prueba */}
+          <div className="neu-pressed rounded-2xl p-4 space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-[var(--neu-text-primary)]">
+                Probar Envío de Correo
+              </p>
+              <p className="text-xs text-[var(--neu-text-secondary)]">
+                Verifica que el proveedor y las credenciales funcionen antes de emitir avisos masivos.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <Input
+                type="email"
+                value={testEmail}
+                onChange={(e) => setTestEmail(e.target.value)}
+                placeholder="correo-prueba@ejemplo.com"
+                aria-label="Correo destino de prueba"
+                className="sm:flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testingCorreo}
+                onClick={handleProbarCorreo}
+                className="shrink-0"
+              >
+                <Send className="h-4 w-4" />
+                {testingCorreo ? "Enviando..." : "Enviar Correo de Prueba"}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Cuentas Bancarias Cifradas */}
       <Card>

@@ -7,11 +7,11 @@ from decimal import Decimal
 from html import escape
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import transaction
 from django.utils import timezone
 
-from apps.core.models import HistorialNotificacion, PoliticaCobranza
+from apps.core.models import ConfiguracionCorreo, HistorialNotificacion, PoliticaCobranza
 from apps.core.money import q2
 
 logger = logging.getLogger(__name__)
@@ -152,6 +152,99 @@ def _generar_pdf_aviso_seguro(aviso) -> tuple[str, bytes, str] | None:
         return None
 
 
+def obtener_configuracion_correo(condominio) -> ConfiguracionCorreo:
+    cfg, _ = ConfiguracionCorreo.objects.get_or_create(condominio=condominio)
+    return cfg
+
+
+def enviar_correo_condominio(
+    condominio,
+    destinatarios: list[str],
+    asunto: str,
+    texto: str,
+    html: str,
+    adjuntos: list[tuple[str, bytes, str]] | None = None,
+) -> int:
+    """Envía un correo respetando la ConfiguracionCorreo del condominio (sistema, Resend propio o SMTP propio)."""
+    destinos = sorted({d.strip().lower() for d in destinatarios if d and d.strip()})
+    if not destinos:
+        return 0
+
+    cfg = obtener_configuracion_correo(condominio)
+    adjuntos = adjuntos or []
+    base_from = cfg.remitente_personalizado.strip() or getattr(
+        settings, "DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>"
+    )
+    if cfg.nombre_remitente.strip() and "<" not in base_from:
+        remitente = f"{cfg.nombre_remitente.strip()} <{base_from}>"
+    else:
+        remitente = base_from
+    reply_to = [cfg.correo_respuesta.strip()] if cfg.correo_respuesta.strip() else None
+
+    if cfg.proveedor == ConfiguracionCorreo.Proveedor.RESEND and cfg.api_key_cifrada.strip():
+        payload: dict = {
+            "from": remitente,
+            "to": destinos,
+            "subject": asunto,
+            "text": texto,
+            "html": html,
+        }
+        if reply_to:
+            payload["reply_to"] = reply_to[0]
+        if adjuntos:
+            payload["attachments"] = [
+                {"filename": nombre, "content": base64.b64encode(contenido).decode("ascii")}
+                for nombre, contenido, _ in adjuntos
+            ]
+        _post_json("https://api.resend.com/emails", {"Authorization": f"Bearer {cfg.api_key_cifrada.strip()}"}, payload)
+        return len(destinos)
+
+    if cfg.proveedor == ConfiguracionCorreo.Proveedor.SMTP and cfg.smtp_host.strip():
+        conn = get_connection(
+            backend="django.core.mail.backends.smtp.EmailBackend",
+            host=cfg.smtp_host.strip(),
+            port=cfg.smtp_port or 587,
+            username=cfg.smtp_user.strip(),
+            password=cfg.smtp_password_cifrada,
+            use_tls=cfg.smtp_use_tls,
+            fail_silently=False,
+        )
+        msg = EmailMultiAlternatives(asunto, texto, remitente, destinos, reply_to=reply_to, connection=conn)
+        msg.attach_alternative(html, "text/html")
+        for nombre, contenido, mimetype in adjuntos:
+            msg.attach(nombre, contenido, mimetype)
+        msg.send(fail_silently=False)
+        return len(destinos)
+
+    return enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos)
+
+
+def enviar_correo_prueba(condominio, destino_email: str) -> int:
+    asunto = f"[{condominio.nombre}] Correo de prueba — CondoGest"
+    texto = (
+        f"Hola,\n\nEste es un correo de prueba enviado desde la configuración de {condominio.nombre} en CondoGest.\n"
+        "Si recibiste este mensaje, tu configuración de correo para avisos y recibos está funcionando correctamente.\n"
+    )
+    html = _wrap_html(
+        "Correo de Prueba Exitoso",
+        condominio.nombre,
+        "<p>Tu configuración de correo electrónico para envío de <strong>Avisos de Cobro (PDF)</strong> y "
+        "<strong>Recibos de Pago</strong> está operando correctamente.</p>",
+    )
+    return enviar_correo_condominio(condominio, [destino_email], asunto, texto, html)
+
+
+def _generar_pdf_recibo_seguro(pago) -> tuple[str, bytes, str] | None:
+    try:
+        from apps.reportes.pdf import recibo_pdf
+
+        contenido = recibo_pdf(pago)
+        return (f"recibo-{pago.id}.pdf", contenido, "application/pdf")
+    except Exception:
+        logger.exception("No se pudo generar PDF adjunto para recibo de pago %s", pago.id)
+        return None
+
+
 def _registrar_historial(condominio, inmueble, aviso, tipo, destinos, adjunto_pdf, estado, error=""):
     for email in destinos:
         HistorialNotificacion.objects.create(
@@ -166,10 +259,14 @@ def _registrar_historial(condominio, inmueble, aviso, tipo, destinos, adjunto_pd
         )
 
 
-def notificar_aviso_emitido(aviso, adjuntar_pdf: bool = True) -> int:
+def notificar_aviso_emitido(aviso, adjuntar_pdf: bool | None = None, *, forzar: bool = False) -> int:
     from apps.reportes.pdf import fmt
 
     condo = aviso.condominio
+    cfg = obtener_configuracion_correo(condo)
+    if not forzar and not cfg.enviar_aviso_al_emitir:
+        return 0
+    incluir_pdf = cfg.adjuntar_pdf if adjuntar_pdf is None else adjuntar_pdf
     inm = aviso.inmueble
     base = condo.moneda_base
     saldo = aviso.monto_total_base - aviso.monto_pagado_base
@@ -203,22 +300,25 @@ def notificar_aviso_emitido(aviso, adjuntar_pdf: bool = True) -> int:
     )
     html = _wrap_html(f"Aviso de Cobro #{aviso.numero_recibo}", condo.nombre, cuerpo_html)
     adjuntos = []
-    if adjuntar_pdf:
+    if incluir_pdf:
         pdf_item = _generar_pdf_aviso_seguro(aviso)
         if pdf_item:
             adjuntos.append(pdf_item)
     destinos = _destinatarios_inmueble(inm)
-    enviados = enviar_correo(destinos, asunto, texto, html, adjuntos=adjuntos)
+    enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
     _registrar_historial(
         condo, inm, aviso, HistorialNotificacion.Tipo.AVISO_EMITIDO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
     )
     return enviados
 
 
-def notificar_pago_aprobado(pago) -> int:
+def notificar_pago_aprobado(pago, *, forzar: bool = False) -> int:
     from apps.reportes.pdf import fmt
 
     condo = pago.condominio
+    cfg = obtener_configuracion_correo(condo)
+    if not forzar and not cfg.enviar_recibo_al_aprobar:
+        return 0
     inm = pago.inmueble
     base = condo.moneda_base
     portal = _portal_url()
@@ -258,17 +358,25 @@ def notificar_pago_aprobado(pago) -> int:
     html = _wrap_html("Pago Aprobado", condo.nombre, cuerpo_html)
     extra = pago.usuario_reporta.email if pago.usuario_reporta_id else None
     destinos = _destinatarios_inmueble(inm, extra_email=extra)
-    enviados = enviar_correo(destinos, asunto, texto, html)
+    adjuntos = []
+    if cfg.adjuntar_pdf:
+        pdf_item = _generar_pdf_recibo_seguro(pago)
+        if pdf_item:
+            adjuntos.append(pdf_item)
+    enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html, adjuntos=adjuntos)
     _registrar_historial(
-        condo, inm, None, HistorialNotificacion.Tipo.PAGO_APROBADO, destinos, False, HistorialNotificacion.Estado.ENVIADO
+        condo, inm, None, HistorialNotificacion.Tipo.PAGO_APROBADO, destinos, bool(adjuntos), HistorialNotificacion.Estado.ENVIADO
     )
     return enviados
 
 
-def notificar_pago_rechazado(pago) -> int:
+def notificar_pago_rechazado(pago, *, forzar: bool = False) -> int:
     from apps.reportes.pdf import fmt
 
     condo = pago.condominio
+    cfg = obtener_configuracion_correo(condo)
+    if not forzar and not cfg.notificar_pago_rechazado:
+        return 0
     inm = pago.inmueble
     portal = _portal_url()
     ref = pago.referencia or "Sin referencia"
@@ -295,7 +403,7 @@ def notificar_pago_rechazado(pago) -> int:
     html = _wrap_html("Pago Rechazado", condo.nombre, cuerpo_html)
     extra = pago.usuario_reporta.email if pago.usuario_reporta_id else None
     destinos = _destinatarios_inmueble(inm, extra_email=extra)
-    enviados = enviar_correo(destinos, asunto, texto, html)
+    enviados = enviar_correo_condominio(condo, destinos, asunto, texto, html)
     _registrar_historial(
         condo, inm, None, HistorialNotificacion.Tipo.PAGO_RECHAZADO, destinos, False, HistorialNotificacion.Estado.ENVIADO
     )
