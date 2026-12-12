@@ -34,7 +34,8 @@ def _post_json(url: str, headers: dict, payload: dict) -> None:
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=25) as resp:
-        raw_body = resp.read().decode("utf-8", errors="replace")
+        raw_bytes = resp.read()
+        raw_body = raw_bytes.decode("utf-8", errors="replace") if isinstance(raw_bytes, (bytes, bytearray)) else ""
         if resp.status >= 400:
             raise RuntimeError(f"Error HTTP {resp.status} enviando correo a {url}: {raw_body[:200]}")
         if raw_body.strip().startswith("{"):
