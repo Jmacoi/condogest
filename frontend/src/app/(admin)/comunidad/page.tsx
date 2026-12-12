@@ -376,7 +376,7 @@ export default function ComunidadPage() {
             )}
           </CardContent>
         </Card>
-      ) : (
+      ) : activeTab === "reuniones" ? (
         <Card>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
