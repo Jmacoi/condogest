@@ -124,11 +124,12 @@ class GrupoInmuebleViewSet(viewsets.ViewSet):
 
 
 class InmuebleSerializer(serializers.ModelSerializer):
-    propietario_email = serializers.EmailField(source="propietario.email", read_only=True)
-    propietario_nombre = serializers.CharField(source="propietario.nombre_completo", read_only=True)
+    propietario_email = serializers.SerializerMethodField()
+    propietario_nombre = serializers.SerializerMethodField()
     inquilino_email = serializers.SerializerMethodField()
     grupo_nombre = serializers.SerializerMethodField()
     deuda_base = serializers.SerializerMethodField()
+    es_moroso = serializers.SerializerMethodField()
 
     class Meta:
         model = Inmueble
@@ -137,16 +138,26 @@ class InmuebleSerializer(serializers.ModelSerializer):
             "torre_o_zona",
             "identificador",
             "tipo_unidad",
+            "estado_ocupacion",
             "grupo",
             "grupo_nombre",
             "piso_o_nivel",
             "alicuota",
             "saldo_a_favor_base",
+            "deuda_inicial_base",
+            "moroso_manual",
             "propietario_email",
             "propietario_nombre",
             "inquilino_email",
             "deuda_base",
+            "es_moroso",
         ]
+
+    def get_propietario_email(self, obj) -> str:
+        return obj.propietario.email if obj.propietario_id else ""
+
+    def get_propietario_nombre(self, obj) -> str:
+        return obj.propietario.nombre_completo if obj.propietario_id else ""
 
     def get_inquilino_email(self, obj) -> str | None:
         return obj.inquilino.email if obj.inquilino_id else None
@@ -154,10 +165,16 @@ class InmuebleSerializer(serializers.ModelSerializer):
     def get_grupo_nombre(self, obj) -> str | None:
         return obj.grupo.ruta_completa if obj.grupo_id else None
 
-    def get_deuda_base(self, obj) -> str:
+    def _calc_deuda(self, obj) -> Decimal:
         avisos = obj.avisos.filter(estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
-        total = q2(sum((a.monto_total_base - a.monto_pagado_base for a in avisos), Decimal("0")))
-        return f"{total:.2f}"
+        deuda_avisos = sum((a.monto_total_base - a.monto_pagado_base for a in avisos), Decimal("0"))
+        return q2(deuda_avisos + (obj.deuda_inicial_base or Decimal("0")))
+
+    def get_deuda_base(self, obj) -> str:
+        return f"{self._calc_deuda(obj):.2f}"
+
+    def get_es_moroso(self, obj) -> bool:
+        return bool(obj.moroso_manual or self._calc_deuda(obj) > Decimal("0"))
 
 
 class InmuebleCreateSerializer(serializers.Serializer):
@@ -166,14 +183,32 @@ class InmuebleCreateSerializer(serializers.Serializer):
     tipo_unidad = serializers.ChoiceField(
         choices=Inmueble.TipoUnidad.choices, required=False, default=Inmueble.TipoUnidad.APARTAMENTO
     )
+    estado_ocupacion = serializers.ChoiceField(
+        choices=Inmueble.EstadoOcupacion.choices, required=False, default=Inmueble.EstadoOcupacion.OCUPADO
+    )
     grupo = serializers.UUIDField(required=False, allow_null=True)
     piso_o_nivel = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
-    alicuota = serializers.DecimalField(max_digits=8, decimal_places=5, min_value=Decimal("0.00001"), max_value=Decimal("100"))
-    propietario_email = serializers.EmailField()
+    alicuota = serializers.DecimalField(
+        max_digits=8, decimal_places=5, min_value=Decimal("0.00001"), max_value=Decimal("100")
+    )
+    propietario_email = serializers.EmailField(required=False, allow_blank=True, default="")
     propietario_nombre = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
     saldo_a_favor_base = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False, default=Decimal("0.00"), min_value=Decimal("0.00")
     )
+    deuda_inicial_base = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, default=Decimal("0.00"), min_value=Decimal("0.00")
+    )
+    moroso_manual = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        estado = attrs.get("estado_ocupacion", Inmueble.EstadoOcupacion.OCUPADO)
+        email = (attrs.get("propietario_email") or "").strip()
+        if not self.partial and estado != Inmueble.EstadoOcupacion.SIN_INQUILINO and not email:
+            raise serializers.ValidationError(
+                {"propietario_email": "Ingresa el correo del propietario o marca el inmueble como 'Sin inquilino'."}
+            )
+        return attrs
 
 
 class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
@@ -227,33 +262,38 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
         ser = InmuebleCreateSerializer(data=raw)
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
-        email = data["propietario_email"].strip().lower()
-        nombre = data["propietario_nombre"].strip()
+        email = (data.get("propietario_email") or "").strip().lower()
+        nombre = (data.get("propietario_nombre") or "").strip()
         grupo = None
         if data.get("grupo"):
             grupo = get_object_or_404(GrupoInmueble.objects.filter(condominio=request.condominio), pk=data["grupo"])
         torre = data["torre_o_zona"].strip() or (grupo.nombre if grupo else "")
         try:
             with transaction.atomic():
-                prop, created = Usuario.objects.get_or_create(
-                    email=email, defaults={"nombre_completo": nombre or email}
-                )
-                if created:
-                    prop.set_unusable_password()
-                    prop.save(update_fields=["password"])
-                MiembroCondominio.objects.get_or_create(
-                    usuario=prop, condominio=request.condominio, defaults={"rol": Rol.PROPIETARIO}
-                )
+                prop = None
+                if email:
+                    prop, created = Usuario.objects.get_or_create(
+                        email=email, defaults={"nombre_completo": nombre or email}
+                    )
+                    if created:
+                        prop.set_unusable_password()
+                        prop.save(update_fields=["password"])
+                    MiembroCondominio.objects.get_or_create(
+                        usuario=prop, condominio=request.condominio, defaults={"rol": Rol.PROPIETARIO}
+                    )
                 inmueble = Inmueble.objects.create(
                     condominio=request.condominio,
                     torre_o_zona=torre,
                     identificador=data["identificador"].strip(),
                     tipo_unidad=data["tipo_unidad"],
+                    estado_ocupacion=data["estado_ocupacion"],
                     grupo=grupo,
                     piso_o_nivel=data["piso_o_nivel"].strip(),
                     alicuota=data["alicuota"],
                     propietario=prop,
                     saldo_a_favor_base=data["saldo_a_favor_base"],
+                    deuda_inicial_base=data["deuda_inicial_base"],
+                    moroso_manual=data["moroso_manual"],
                 )
         except IntegrityError:
             return Response(
@@ -261,6 +301,83 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(InmuebleSerializer(inmueble).data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request, pk=None):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            return Response({"detail": "Solo administradores pueden editar inmuebles."}, status=status.HTTP_403_FORBIDDEN)
+        inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=pk)
+        raw = request.data.copy()
+        if raw.get("grupo") == "":
+            raw["grupo"] = None
+        ser = InmuebleCreateSerializer(data=raw, partial=True)
+        ser.is_valid(raise_exception=True)
+        data = ser.validated_data
+
+        antes = {
+            "estado_ocupacion": inmueble.estado_ocupacion,
+            "deuda_inicial_base": str(inmueble.deuda_inicial_base),
+            "moroso_manual": inmueble.moroso_manual,
+        }
+        with transaction.atomic():
+            if "estado_ocupacion" in data:
+                inmueble.estado_ocupacion = data["estado_ocupacion"]
+                if data["estado_ocupacion"] == Inmueble.EstadoOcupacion.SIN_INQUILINO and not (
+                    data.get("propietario_email") or ""
+                ).strip():
+                    if "propietario_email" in data:
+                        inmueble.propietario = None
+            if "propietario_email" in data:
+                email = (data["propietario_email"] or "").strip().lower()
+                nombre = (data.get("propietario_nombre") or "").strip()
+                if email:
+                    prop, created = Usuario.objects.get_or_create(
+                        email=email, defaults={"nombre_completo": nombre or email}
+                    )
+                    if created:
+                        prop.set_unusable_password()
+                        prop.save(update_fields=["password"])
+                    elif nombre and not prop.nombre_completo:
+                        prop.nombre_completo = nombre
+                        prop.save(update_fields=["nombre_completo"])
+                    MiembroCondominio.objects.get_or_create(
+                        usuario=prop, condominio=request.condominio, defaults={"rol": Rol.PROPIETARIO}
+                    )
+                    inmueble.propietario = prop
+                elif inmueble.estado_ocupacion == Inmueble.EstadoOcupacion.SIN_INQUILINO:
+                    inmueble.propietario = None
+            if "grupo" in data:
+                inmueble.grupo = (
+                    get_object_or_404(GrupoInmueble.objects.filter(condominio=request.condominio), pk=data["grupo"])
+                    if data["grupo"]
+                    else None
+                )
+            for field in (
+                "torre_o_zona",
+                "identificador",
+                "tipo_unidad",
+                "piso_o_nivel",
+                "alicuota",
+                "saldo_a_favor_base",
+                "deuda_inicial_base",
+                "moroso_manual",
+            ):
+                if field in data:
+                    val = data[field].strip() if isinstance(data[field], str) else data[field]
+                    setattr(inmueble, field, val)
+            inmueble.save()
+            registrar_auditoria(
+                request.user,
+                inmueble,
+                "editar_inmueble",
+                antes,
+                {
+                    "estado_ocupacion": inmueble.estado_ocupacion,
+                    "deuda_inicial_base": str(inmueble.deuda_inicial_base),
+                    "moroso_manual": inmueble.moroso_manual,
+                },
+                condominio_id=request.condominio.id,
+            )
+        return Response(InmuebleSerializer(inmueble).data, status=status.HTTP_200_OK)
 
 
 class ImportarInmueblesView(APIView):

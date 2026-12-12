@@ -119,7 +119,11 @@ def morosidad_xlsx(condominio):
     for a in avisos:
         fila = por_inmueble.setdefault(
             a.inmueble_id,
-            [str(a.inmueble), a.inmueble.propietario.nombre_completo or a.inmueble.propietario.email, 0, a.fecha_vencimiento, 0],
+            [
+                str(a.inmueble),
+                (a.inmueble.propietario.nombre_completo or a.inmueble.propietario.email)
+                if a.inmueble.propietario_id
+                else "Sin inquilino", 0, a.fecha_vencimiento, 0],
         )
         fila[2] += 1
         fila[4] += a.monto_total_base - a.monto_pagado_base
@@ -183,8 +187,8 @@ def inmuebles_xlsx(condominio):
         filas.append([
             inm.torre_o_zona,
             inm.identificador,
-            inm.propietario.nombre_completo or "",
-            inm.propietario.email,
+            (inm.propietario.nombre_completo or "") if inm.propietario_id else "Sin inquilino",
+            inm.propietario.email if inm.propietario_id else "",
             inm.alicuota,
             inm.saldo_a_favor_base,
             deuda,

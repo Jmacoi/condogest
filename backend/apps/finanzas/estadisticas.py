@@ -333,7 +333,11 @@ def _antiguedad_saldos_widget(condominio, hoy) -> dict:
                 "inmueble_id": key,
                 "inmueble": str(inm),
                 "categoria": inm.grupo.ruta_completa if inm.grupo_id else (inm.torre_o_zona or "Sin categoría"),
-                "propietario": inm.propietario.nombre_completo or inm.propietario.email,
+                "propietario": (
+                    (inm.propietario.nombre_completo or inm.propietario.email)
+                    if inm.propietario_id
+                    else "Sin inquilino"
+                ),
                 "deuda": Decimal("0"),
                 "avisos": 0,
                 "max_dias_mora": 0,

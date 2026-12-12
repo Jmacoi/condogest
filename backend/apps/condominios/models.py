@@ -96,10 +96,18 @@ class Inmueble(TenantModel):
         ESTACIONAMIENTO = "estacionamiento", "Estacionamiento"
         DEPOSITO = "deposito", "Depósito"
 
+    class EstadoOcupacion(models.TextChoices):
+        OCUPADO = "ocupado", "Ocupado"
+        ALQUILADO = "alquilado", "Alquilado"
+        SIN_INQUILINO = "sin_inquilino", "Sin inquilino"
+
     torre_o_zona = models.CharField(max_length=50, blank=True)
     identificador = models.CharField(max_length=50)
     tipo_unidad = models.CharField(
         max_length=20, choices=TipoUnidad.choices, default=TipoUnidad.APARTAMENTO
+    )
+    estado_ocupacion = models.CharField(
+        max_length=20, choices=EstadoOcupacion.choices, default=EstadoOcupacion.OCUPADO
     )
     grupo = models.ForeignKey(
         GrupoInmueble, null=True, blank=True, on_delete=models.PROTECT, related_name="inmuebles"
@@ -107,13 +115,19 @@ class Inmueble(TenantModel):
     piso_o_nivel = models.CharField(max_length=30, blank=True, default="")
     alicuota = models.DecimalField(max_digits=8, decimal_places=5)
     propietario = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="inmuebles_propios"
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="inmuebles_propios",
     )
     inquilino = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
         related_name="inmuebles_alquilados",
     )
     saldo_a_favor_base = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    deuda_inicial_base = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    moroso_manual = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

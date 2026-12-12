@@ -1,11 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Upload, Search, CheckCircle2, AlertCircle, FileSpreadsheet, Download, FolderTree } from "lucide-react";
+import {
+  Plus,
+  Upload,
+  Search,
+  CheckCircle2,
+  AlertCircle,
+  FileSpreadsheet,
+  Download,
+  FolderTree,
+  Pencil,
+} from "lucide-react";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, TIPO_GRUPO_LABELS, TIPO_UNIDAD_LABELS } from "@/lib/format";
-import type { GrupoInmueble, Inmueble, TipoGrupoInmueble, TipoUnidad } from "@/types/api";
+import type { EstadoOcupacion, GrupoInmueble, Inmueble, TipoGrupoInmueble, TipoUnidad } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -33,12 +43,26 @@ export default function InmueblesPage() {
     torre_o_zona: "",
     identificador: "",
     tipo_unidad: "apartamento" as TipoUnidad,
+    estado_ocupacion: "ocupado" as EstadoOcupacion,
     grupo: "",
     piso_o_nivel: "",
     alicuota: "",
     propietario_email: "",
     propietario_nombre: "",
     saldo_a_favor_base: "0.00",
+    moroso_manual: false,
+    deuda_inicial_base: "0.00",
+  });
+
+  // Modal cambiar estado de inmueble
+  const [editingInm, setEditingInm] = useState<Inmueble | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    estado_ocupacion: "ocupado" as EstadoOcupacion,
+    moroso_manual: false,
+    deuda_inicial_base: "0.00",
+    propietario_email: "",
+    propietario_nombre: "",
   });
 
   // Modal categorías / grupos
@@ -104,18 +128,24 @@ export default function InmueblesPage() {
     setSaving(true);
     setFeedback(null);
     try {
-      await api.post("/inmuebles/", form);
+      await api.post("/inmuebles/", {
+        ...form,
+        deuda_inicial_base: form.moroso_manual ? form.deuda_inicial_base || "0.00" : "0.00",
+      });
       setCreateOpen(false);
       setForm({
         torre_o_zona: "",
         identificador: "",
         tipo_unidad: "apartamento",
+        estado_ocupacion: "ocupado",
         grupo: "",
         piso_o_nivel: "",
         alicuota: "",
         propietario_email: "",
         propietario_nombre: "",
         saldo_a_favor_base: "0.00",
+        moroso_manual: false,
+        deuda_inicial_base: "0.00",
       });
       setFeedback({ type: "success", text: "Inmueble creado correctamente." });
       await fetchInmuebles();
@@ -123,6 +153,40 @@ export default function InmueblesPage() {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo crear el inmueble.") });
     } finally {
       setSaving(false);
+    }
+  }
+
+  function openEditModal(inm: Inmueble) {
+    setEditingInm(inm);
+    setEditForm({
+      estado_ocupacion: inm.estado_ocupacion ?? "ocupado",
+      moroso_manual: Boolean(inm.es_moroso || inm.moroso_manual || Number(inm.deuda_base) > 0),
+      deuda_inicial_base: inm.deuda_inicial_base ?? "0.00",
+      propietario_email: inm.propietario_email || "",
+      propietario_nombre: inm.propietario_nombre || "",
+    });
+  }
+
+  async function handleUpdateEstado(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingInm) return;
+    setSavingEdit(true);
+    setFeedback(null);
+    try {
+      await api.patch(`/inmuebles/${editingInm.id}/`, {
+        estado_ocupacion: editForm.estado_ocupacion,
+        moroso_manual: editForm.moroso_manual,
+        deuda_inicial_base: editForm.moroso_manual ? editForm.deuda_inicial_base || "0.00" : "0.00",
+        propietario_email: editForm.propietario_email.trim(),
+        propietario_nombre: editForm.propietario_nombre.trim(),
+      });
+      setEditingInm(null);
+      setFeedback({ type: "success", text: "Estado del inmueble actualizado correctamente." });
+      await fetchInmuebles();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo actualizar el estado del inmueble.") });
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -297,7 +361,8 @@ export default function InmueblesPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {filtered.map((inm) => {
-                    const deuda = Number(inm.deuda_base);
+                    const esMoroso = Boolean(inm.es_moroso || Number(inm.deuda_base) > 0);
+                    const sinInquilino = inm.estado_ocupacion === "sin_inquilino";
                     return (
                       <tr key={inm.id} className="transition-colors">
                         <td className="py-3.5 pr-3">
@@ -306,18 +371,31 @@ export default function InmueblesPage() {
                             <Badge variant="default" className="text-[10px]">
                               {TIPO_UNIDAD_LABELS[inm.tipo_unidad] ?? inm.tipo_unidad}
                             </Badge>
+                            {sinInquilino && (
+                              <Badge variant="warning" className="text-[10px]">
+                                Sin inquilino
+                              </Badge>
+                            )}
                           </div>
                           <p className="text-xs text-[var(--neu-text-secondary)]">
                             {inm.grupo_nombre || inm.torre_o_zona || "Sin categoría"}
                             {inm.piso_o_nivel ? ` • Nivel ${inm.piso_o_nivel}` : ""}
                           </p>
                           <p className="text-[11px] text-[var(--neu-text-secondary)] md:hidden truncate max-w-[160px]">
-                            {inm.propietario_nombre || inm.propietario_email}
+                            {sinInquilino && !inm.propietario_email
+                              ? "Sin inquilino"
+                              : inm.propietario_nombre || inm.propietario_email}
                           </p>
                         </td>
                         <td className="hidden md:table-cell py-3.5 pr-4">
-                          <p className="font-medium text-[var(--neu-text-primary)]">{inm.propietario_nombre || "—"}</p>
-                          <p className="text-xs text-[var(--neu-text-secondary)]">{inm.propietario_email}</p>
+                          {sinInquilino && !inm.propietario_email ? (
+                            <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Sin inquilino asignado</p>
+                          ) : (
+                            <>
+                              <p className="font-medium text-[var(--neu-text-primary)]">{inm.propietario_nombre || "—"}</p>
+                              <p className="text-xs text-[var(--neu-text-secondary)]">{inm.propietario_email}</p>
+                            </>
+                          )}
                         </td>
                         <td className="hidden sm:table-cell py-3.5 pr-4 text-right font-mono text-xs tabular-nums whitespace-nowrap text-[var(--neu-text-secondary)]">
                           {Number(inm.alicuota).toFixed(4)}%
@@ -329,9 +407,20 @@ export default function InmueblesPage() {
                           {formatMoney(inm.saldo_a_favor_base, base)}
                         </td>
                         <td className="py-3.5 text-right whitespace-nowrap">
-                          <Badge variant={deuda <= 0 ? "success" : "danger"}>
-                            {deuda <= 0 ? "Solvente" : "Moroso"}
-                          </Badge>
+                          <div className="inline-flex items-center gap-2">
+                            <Badge variant={esMoroso ? "danger" : "success"}>
+                              {esMoroso ? "Moroso" : "Solvente"}
+                            </Badge>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(inm)}
+                              title="Cambiar estado del inmueble"
+                              aria-label={`Cambiar estado de ${inm.identificador}`}
+                              className="neu-button h-9 w-9 min-h-0 rounded-2xl p-0 text-[var(--neu-text-secondary)]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -442,12 +531,55 @@ export default function InmueblesPage() {
             </div>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="inm-ocup">Ocupación</Label>
+              <Select
+                id="inm-ocup"
+                value={form.estado_ocupacion}
+                onChange={(e) => setForm({ ...form, estado_ocupacion: e.target.value as EstadoOcupacion })}
+              >
+                <option value="ocupado">Ocupado (Propietario)</option>
+                <option value="alquilado">Alquilado (Inquilino)</option>
+                <option value="sin_inquilino">Sin inquilino / Desocupado</option>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="inm-solv">Estado de Solvencia Inicial</Label>
+              <Select
+                id="inm-solv"
+                value={form.moroso_manual ? "moroso" : "solvente"}
+                onChange={(e) => setForm({ ...form, moroso_manual: e.target.value === "moroso" })}
+              >
+                <option value="solvente">Solvente (al día)</option>
+                <option value="moroso">Moroso (con deuda pendiente)</option>
+              </Select>
+            </div>
+          </div>
+
+          {form.moroso_manual && (
+            <div>
+              <Label htmlFor="inm-deuda-ini">Deuda inicial pendiente ({base})</Label>
+              <Input
+                id="inm-deuda-ini"
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.deuda_inicial_base}
+                onChange={(e) => setForm({ ...form, deuda_inicial_base: e.target.value })}
+                placeholder="0.00"
+              />
+            </div>
+          )}
+
           <div>
-            <Label htmlFor="inm-email">Correo del Propietario *</Label>
+            <Label htmlFor="inm-email">
+              Correo del Propietario {form.estado_ocupacion === "sin_inquilino" ? "(opcional)" : "*"}
+            </Label>
             <Input
               id="inm-email"
               type="email"
-              required
+              required={form.estado_ocupacion !== "sin_inquilino"}
               value={form.propietario_email}
               onChange={(e) => setForm({ ...form, propietario_email: e.target.value })}
               placeholder="propietario@correo.com"
@@ -470,6 +602,90 @@ export default function InmueblesPage() {
             </Button>
             <Button type="submit" disabled={saving}>
               {saving ? "Guardando..." : "Guardar Inmueble"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Modal Cambiar Estado del Inmueble */}
+      <Dialog
+        open={Boolean(editingInm)}
+        onClose={() => setEditingInm(null)}
+        title={`Estado de ${editingInm?.identificador ?? "Inmueble"}`}
+        description="Actualiza la ocupación (con o sin inquilino), solvencia o deuda inicial de esta unidad."
+      >
+        <form onSubmit={handleUpdateEstado} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="ed-ocup">Ocupación</Label>
+              <Select
+                id="ed-ocup"
+                value={editForm.estado_ocupacion}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, estado_ocupacion: e.target.value as EstadoOcupacion })
+                }
+              >
+                <option value="ocupado">Ocupado (Propietario)</option>
+                <option value="alquilado">Alquilado (Inquilino)</option>
+                <option value="sin_inquilino">Sin inquilino / Desocupado</option>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="ed-solv">Estado de Solvencia</Label>
+              <Select
+                id="ed-solv"
+                value={editForm.moroso_manual ? "moroso" : "solvente"}
+                onChange={(e) => setEditForm({ ...editForm, moroso_manual: e.target.value === "moroso" })}
+              >
+                <option value="solvente">Solvente</option>
+                <option value="moroso">Moroso</option>
+              </Select>
+            </div>
+          </div>
+
+          {editForm.moroso_manual && (
+            <div>
+              <Label htmlFor="ed-deuda">Deuda inicial ({base})</Label>
+              <Input
+                id="ed-deuda"
+                type="number"
+                step="0.01"
+                min="0"
+                value={editForm.deuda_inicial_base}
+                onChange={(e) => setEditForm({ ...editForm, deuda_inicial_base: e.target.value })}
+              />
+            </div>
+          )}
+
+          <div>
+            <Label htmlFor="ed-email">
+              Correo del Propietario {editForm.estado_ocupacion === "sin_inquilino" ? "(opcional)" : ""}
+            </Label>
+            <Input
+              id="ed-email"
+              type="email"
+              value={editForm.propietario_email}
+              onChange={(e) => setEditForm({ ...editForm, propietario_email: e.target.value })}
+              placeholder="propietario@correo.com"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="ed-nombre">Nombre del Propietario</Label>
+            <Input
+              id="ed-nombre"
+              value={editForm.propietario_nombre}
+              onChange={(e) => setEditForm({ ...editForm, propietario_nombre: e.target.value })}
+              placeholder="Ej. Ana María Gómez"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setEditingInm(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={savingEdit}>
+              {savingEdit ? "Guardando..." : "Guardar Cambios"}
             </Button>
           </div>
         </form>

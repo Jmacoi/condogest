@@ -66,20 +66,26 @@ export interface GrupoInmueble {
   cantidad_inmuebles: number;
 }
 
+export type EstadoOcupacion = "ocupado" | "alquilado" | "sin_inquilino";
+
 export interface Inmueble {
   id: string;
   torre_o_zona: string;
   identificador: string;
   tipo_unidad: TipoUnidad;
+  estado_ocupacion?: EstadoOcupacion;
   grupo: string | null;
   grupo_nombre: string | null;
   piso_o_nivel: string;
   alicuota: string;
   saldo_a_favor_base: string;
+  deuda_inicial_base?: string;
+  moroso_manual?: boolean;
   propietario_email: string;
   propietario_nombre: string;
   inquilino_email: string | null;
   deuda_base: string;
+  es_moroso?: boolean;
 }
 
 export interface Periodo {
