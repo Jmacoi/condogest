@@ -1,7 +1,10 @@
+from datetime import time
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 
-from apps.core.models import TenantModel, TimeStampedModel
+from apps.core.models import NoDeleteModel, TenantModel, TimeStampedModel
 
 
 class Sugerencia(TenantModel):
@@ -183,3 +186,93 @@ class DocumentoCondominio(TenantModel):
 
     def __str__(self):
         return f"[{self.categoria}] {self.titulo}"
+
+
+class AreaComun(TenantModel):
+    nombre = models.CharField(max_length=120)
+    descripcion = models.TextField(blank=True, default="")
+    capacidad = models.PositiveSmallIntegerField(default=20)
+    requiere_solvencia = models.BooleanField(default=True)
+    costo_reserva_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    horario_inicio = models.TimeField(default=time(8, 0))
+    horario_fin = models.TimeField(default=time(22, 0))
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-activa", "nombre"]
+        indexes = [models.Index(fields=["condominio", "activa"])]
+
+    def __str__(self):
+        return self.nombre
+
+
+class ReservaAreaComun(TenantModel):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        APROBADA = "aprobada", "Aprobada"
+        RECHAZADA = "rechazada", "Rechazada"
+        CANCELADA = "cancelada", "Cancelada"
+
+    area = models.ForeignKey(AreaComun, on_delete=models.PROTECT, related_name="reservas")
+    inmueble = models.ForeignKey(
+        "condominios.Inmueble", on_delete=models.PROTECT, related_name="reservas_areas"
+    )
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="reservas_areas"
+    )
+    fecha = models.DateField()
+    hora_inicio = models.TimeField()
+    hora_fin = models.TimeField()
+    estado = models.CharField(max_length=15, choices=Estado.choices, default=Estado.PENDIENTE)
+    nota = models.CharField(max_length=255, blank=True, default="")
+    motivo_rechazo = models.CharField(max_length=255, blank=True, default="")
+    revisado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-fecha", "hora_inicio"]
+        indexes = [models.Index(fields=["condominio", "area", "fecha", "estado"])]
+
+
+class VotacionCondominio(TenantModel):
+    class ModoConteo(models.TextChoices):
+        POR_UNIDAD = "por_unidad", "Por unidad (1 inmueble = 1 voto)"
+        POR_ALICUOTA = "por_alicuota", "Ponderado por alícuota (%)"
+
+    class Estado(models.TextChoices):
+        ABIERTA = "abierta", "Abierta"
+        CERRADA = "cerrada", "Cerrada"
+
+    titulo = models.CharField(max_length=160)
+    descripcion = models.TextField(blank=True, default="")
+    reunion = models.ForeignKey(
+        ReunionCondominio, null=True, blank=True, on_delete=models.SET_NULL, related_name="votaciones"
+    )
+    modo_conteo = models.CharField(max_length=16, choices=ModoConteo.choices, default=ModoConteo.POR_UNIDAD)
+    opciones = models.JSONField(default=list)
+    fecha_cierre = models.DateTimeField()
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ABIERTA)
+    creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-creado_en"]
+        indexes = [models.Index(fields=["condominio", "estado"])]
+
+    def __str__(self):
+        return self.titulo
+
+
+class VotoResidente(NoDeleteModel, TenantModel):
+    votacion = models.ForeignKey(VotacionCondominio, on_delete=models.PROTECT, related_name="votos")
+    inmueble = models.ForeignKey("condominios.Inmueble", on_delete=models.PROTECT, related_name="votos")
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="votos_emitidos"
+    )
+    opcion = models.CharField(max_length=160)
+    alicuota_snapshot = models.DecimalField(max_digits=8, decimal_places=5)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["votacion", "inmueble"], name="uniq_voto_votacion_inmueble")
+        ]

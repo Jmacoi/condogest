@@ -711,3 +711,65 @@ export interface DocumentoCondominio {
   notificar_residentes: boolean;
   creado_en: string;
 }
+
+export interface AreaComun {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  capacidad: number;
+  requiere_solvencia: boolean;
+  costo_reserva_base: string;
+  horario_inicio: string;
+  horario_fin: string;
+  activa: boolean;
+  creado_en: string;
+}
+
+export interface ReservaAreaComun {
+  id: string;
+  area: string;
+  area_nombre: string;
+  inmueble: string;
+  inmueble_label: string;
+  usuario: string;
+  usuario_nombre: string;
+  fecha: string;
+  hora_inicio: string;
+  hora_fin: string;
+  estado: "pendiente" | "aprobada" | "rechazada" | "cancelada";
+  nota: string;
+  motivo_rechazo: string;
+  creado_en: string;
+}
+
+export interface VotacionResultadoOpcion {
+  opcion: string;
+  votos: number;
+  alicuota_total: string;
+  porcentaje: string;
+}
+
+export interface VotacionResultados {
+  votacion_id: string;
+  titulo: string;
+  modo_conteo: "por_unidad" | "por_alicuota";
+  estado: "abierta" | "cerrada";
+  total_votos: number;
+  total_alicuota: string;
+  resultados: VotacionResultadoOpcion[];
+}
+
+export interface VotacionCondominio {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  reunion: string | null;
+  modo_conteo: "por_unidad" | "por_alicuota";
+  opciones: string[];
+  fecha_cierre: string;
+  estado: "abierta" | "cerrada";
+  abierta_vigente: boolean;
+  resultados: VotacionResultados;
+  mis_votos_inmuebles: { inmueble_id: string; inmueble_label: string; opcion: string }[];
+  creado_en: string;
+}

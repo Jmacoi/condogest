@@ -42,6 +42,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { PortalMantenimientoDocs } from "@/components/comunidad/portal-mantenimiento-docs";
+import { PortalAreasVotaciones } from "@/components/comunidad/portal-areas-votaciones";
 
 const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
   pago_movil: "Pago Móvil (Bs.)",
@@ -782,6 +783,9 @@ export default function PortalResidentePage() {
 
       {/* Fase 24: Averías / Mantenimiento y Cartelera de Documentos Oficiales */}
       {condoId && <PortalMantenimientoDocs condoId={condoId} inmuebles={data.inmuebles} />}
+
+      {/* Fase 25: Reserva de Áreas Comunes y Votaciones en Línea */}
+      {condoId && <PortalAreasVotaciones condoId={condoId} inmuebles={data.inmuebles} />}
 
       {/* Modal Nueva Sugerencia */}
       <Dialog

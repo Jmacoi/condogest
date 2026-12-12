@@ -13,10 +13,13 @@ import {
   Users,
   Wrench,
   FileText,
+  CalendarCheck2,
+  Vote,
 } from "lucide-react";
 import { api, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { DocumentosAdminTab, MantenimientoAdminTab } from "@/components/comunidad/mantenimiento-documentos-admin";
+import { AreasReservasAdminTab, VotacionesAdminTab } from "@/components/comunidad/areas-votaciones-admin";
 import type {
   CategoriaSugerencia,
   EstadoReunion,
@@ -68,7 +71,9 @@ export default function ComunidadPage() {
   const { activeMembresia } = useAuth();
   const condoId = activeMembresia?.condominio.id;
 
-  const [activeTab, setActiveTab] = useState<"buzon" | "reuniones" | "mantenimiento" | "documentos">("buzon");
+  const [activeTab, setActiveTab] = useState<
+    "buzon" | "reuniones" | "mantenimiento" | "documentos" | "areas" | "votaciones"
+  >("buzon");
   const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
   const [reuniones, setReuniones] = useState<ReunionCondominio[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<"" | EstadoSugerencia>("");
@@ -267,6 +272,30 @@ export default function ComunidadPage() {
           >
             <FileText className="h-3.5 w-3.5" />
             Documentos
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("areas")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "areas"
+                ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
+                : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
+            }`}
+          >
+            <CalendarCheck2 className="h-3.5 w-3.5" />
+            Áreas Comunes
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("votaciones")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "votaciones"
+                ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
+                : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
+            }`}
+          >
+            <Vote className="h-3.5 w-3.5" />
+            Votaciones
           </button>
         </div>
       </div>
@@ -484,8 +513,12 @@ export default function ComunidadPage() {
         </Card>
       ) : activeTab === "mantenimiento" ? (
         <MantenimientoAdminTab />
-      ) : (
+      ) : activeTab === "documentos" ? (
         <DocumentosAdminTab />
+      ) : activeTab === "areas" ? (
+        <AreasReservasAdminTab />
+      ) : (
+        <VotacionesAdminTab />
       )}
 
       {/* Modal Responder Sugerencia */}
