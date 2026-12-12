@@ -388,7 +388,7 @@ export default function PlanYSeguridadPage() {
         {planes.map((plan) => {
           const isCurrent = plan.codigo === suscripcion.plan.codigo;
           return (
-            <Card key={plan.id} className={isCurrent ? "neu-pressed" : ""}>
+            <Card key={plan.id} className={`flex h-full flex-col ${isCurrent ? "neu-pressed" : ""}`}>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className={isCurrent ? "text-base text-[var(--neu-accent)]" : "text-base"}>
@@ -402,7 +402,7 @@ export default function PlanYSeguridadPage() {
                 </p>
                 <CardDescription className="text-xs">{plan.descripcion}</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="flex flex-1 flex-col gap-4">
                 <ul className="space-y-2 text-xs text-[var(--neu-text-secondary)]">
                   <li className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-[var(--neu-accent)] shrink-0" />
@@ -433,7 +433,7 @@ export default function PlanYSeguridadPage() {
                 <Button
                   variant={!isDemo && isCurrent ? "secondary" : "primary"}
                   size="sm"
-                  className="w-full"
+                  className="mt-auto w-full"
                   disabled={(!isDemo && isCurrent) || changingPlan !== null}
                   onClick={() => handleCambiarPlan(plan)}
                 >

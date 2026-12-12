@@ -176,19 +176,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Smartphone className="h-4 w-4 shrink-0" />
             <span>Ver Portal Residente</span>
           </Link>
-          <div className="neu-pressed rounded-2xl p-3">
-            <p className="text-xs font-semibold text-[var(--neu-text-primary)] truncate">
-              {user.nombre_completo || user.email}
-            </p>
-            <p className="text-xs text-[var(--neu-text-secondary)] truncate">{user.email}</p>
-            <div className="mt-2.5 flex items-center justify-between gap-2">
+          <div className="neu-pressed rounded-2xl p-3 space-y-2">
+            <div>
+              <p className="text-xs font-semibold text-[var(--neu-text-primary)] truncate">
+                {user.nombre_completo || user.email}
+              </p>
+              <p className="text-xs text-[var(--neu-text-secondary)] truncate">{user.email}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <Badge variant="info">{ROL_LABELS[activeMembresia.rol]}</Badge>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setPerfilOpen(true)}
                   title="Mi Perfil y Seguridad"
-                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
+                  className="inline-flex items-center gap-1 rounded-xl px-1.5 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
                 >
                   <UserCircle2 className="h-3.5 w-3.5" />
                   Perfil
@@ -196,7 +198,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-danger)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
+                  className="inline-flex items-center gap-1 rounded-xl px-1.5 py-1 text-xs font-semibold text-[var(--neu-text-secondary)] hover:text-[var(--neu-danger)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Salir
