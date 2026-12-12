@@ -48,6 +48,7 @@ export default function CobranzaMorososPage() {
   const [tasas, setTasas] = useState<TasasSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingPolitica, setSavingPolitica] = useState(false);
+  const [applyingMora, setApplyingMora] = useState(false);
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [confirmNotifAllOpen, setConfirmNotifAllOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -103,6 +104,26 @@ export default function CobranzaMorososPage() {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo guardar la política.") });
     } finally {
       setSavingPolitica(false);
+    }
+  }
+
+  async function handleAplicarMora() {
+    setApplyingMora(true);
+    setFeedback(null);
+    try {
+      const res = await api.post<{ aplicados: number; total_recargo_base: string; tasa_mora_mensual_pct: string }>(
+        "/morosidad/aplicar-mora/",
+        {}
+      );
+      setFeedback({
+        type: "success",
+        text: `Recargo por mora (${res.data.tasa_mora_mensual_pct}%) aplicado a ${res.data.aplicados} aviso(s) vencido(s). Total añadido: ${formatMoney(res.data.total_recargo_base, base)}.`,
+      });
+      await loadAll();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo aplicar el recargo por mora.") });
+    } finally {
+      setApplyingMora(false);
     }
   }
 
@@ -303,6 +324,50 @@ export default function CobranzaMorososPage() {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <Label htmlFor="pol-mora">% Mora</Label>
+                    <Input
+                      id="pol-mora"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="50"
+                      value={politica.tasa_mora_mensual_pct ?? "0.00"}
+                      onChange={(e) =>
+                        setPolitica({ ...politica, tasa_mora_mensual_pct: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="pol-pp-pct">% Pronto Pago</Label>
+                    <Input
+                      id="pol-pp-pct"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="50"
+                      value={politica.descuento_pronto_pago_pct ?? "0.00"}
+                      onChange={(e) =>
+                        setPolitica({ ...politica, descuento_pronto_pago_pct: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="pol-pp-dia">Día límite</Label>
+                    <Input
+                      id="pol-pp-dia"
+                      type="number"
+                      min="0"
+                      max="28"
+                      value={politica.dias_pronto_pago ?? 0}
+                      onChange={(e) =>
+                        setPolitica({ ...politica, dias_pronto_pago: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <Label htmlFor="pol-msg">Mensaje personalizado (opcional)</Label>
                   <Textarea
@@ -313,9 +378,24 @@ export default function CobranzaMorososPage() {
                   />
                 </div>
 
-                <Button type="submit" variant="primary" className="w-full" disabled={savingPolitica}>
-                  {savingPolitica ? "Guardando..." : "Guardar Política"}
-                </Button>
+                <div className="flex flex-col gap-2.5">
+                  <Button type="submit" variant="primary" className="w-full" disabled={savingPolitica}>
+                    {savingPolitica ? "Guardando..." : "Guardar Política"}
+                  </Button>
+                  {Number(politica.tasa_mora_mensual_pct ?? 0) > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      disabled={applyingMora}
+                      onClick={handleAplicarMora}
+                    >
+                      {applyingMora
+                        ? "Aplicando recargo..."
+                        : `Aplicar Recargo de Mora (${politica.tasa_mora_mensual_pct}%) a Vencidos`}
+                    </Button>
+                  )}
+                </div>
               </form>
             ) : (
               <p className="text-sm text-[var(--neu-text-secondary)]">Cargando configuración...</p>

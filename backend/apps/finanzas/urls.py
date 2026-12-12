@@ -34,7 +34,7 @@ from apps.usuarios.permissions import IsCondominioMember
 from .bcv import BCVCooldownError, sincronizar_tasas_bcv
 from .estadisticas import CATALOGO_WIDGETS, calcular_widgets, guardar_layout_usuario, obtener_layout_usuario
 from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
-from .services import anular_gasto, convertir_moneda, generar_avisos_periodo, obtener_tasa_ves
+from .services import anular_gasto, aplicar_recargo_mora_condominio, convertir_moneda, generar_avisos_periodo, obtener_tasa_ves
 
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
 WRITE_ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR]
@@ -108,6 +108,8 @@ class PeriodoSerializer(serializers.ModelSerializer):
             "id",
             "anio",
             "mes",
+            "tipo_cuota",
+            "titulo",
             "estado",
             "fecha_emision",
             "total_gastos_base",
@@ -136,6 +138,8 @@ class PeriodoSerializer(serializers.ModelSerializer):
 class PeriodoCreateSerializer(serializers.Serializer):
     anio = serializers.IntegerField(min_value=2020, max_value=2100)
     mes = serializers.IntegerField(min_value=1, max_value=12)
+    tipo_cuota = serializers.ChoiceField(choices=Periodo.TipoCuota.choices, default=Periodo.TipoCuota.ORDINARIA)
+    titulo = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
 
 
 class PeriodoListCreateView(APIView):
@@ -187,10 +191,12 @@ class PeriodoListCreateView(APIView):
                     condominio=request.condominio,
                     anio=ser.validated_data["anio"],
                     mes=ser.validated_data["mes"],
+                    tipo_cuota=ser.validated_data["tipo_cuota"],
+                    titulo=(ser.validated_data.get("titulo") or "").strip(),
                 )
         except IntegrityError:
             return Response(
-                {"detail": "Ya existe un periodo para ese año y mes en este condominio."},
+                {"detail": "Ya existe un periodo ordinario para ese año y mes en este condominio."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(PeriodoSerializer(periodo).data, status=status.HTTP_201_CREATED)
@@ -614,6 +620,8 @@ class ResidenteResumenView(APIView):
             .order_by("-fecha_pago", "-creado_en")
         )
 
+        politica_cob = obtener_politica_cobranza(condo)
+
         return Response(
             {
                 "moneda_base": base,
@@ -621,6 +629,11 @@ class ResidenteResumenView(APIView):
                 "saldo_a_favor_total_base": f"{saldo_a_favor_total:.2f}",
                 "equivalentes": equivalentes,
                 "tasas": _tasas_snapshot(hoy),
+                "politica_pronto_pago": {
+                    "descuento_pronto_pago_pct": f"{politica_cob.descuento_pronto_pago_pct:.2f}",
+                    "dias_pronto_pago": politica_cob.dias_pronto_pago,
+                    "tasa_mora_mensual_pct": f"{politica_cob.tasa_mora_mensual_pct:.2f}",
+                },
                 "inmuebles": [
                     {
                         "id": str(i.id),
@@ -714,6 +727,9 @@ class PoliticaCobranzaSerializer(serializers.ModelSerializer):
             "frecuencia_recordatorio_dias",
             "adjuntar_pdf_aviso",
             "mensaje_personalizado",
+            "tasa_mora_mensual_pct",
+            "descuento_pronto_pago_pct",
+            "dias_pronto_pago",
         ]
 
 
@@ -780,6 +796,14 @@ class NotificarMorososView(APIView):
             forzar=forzar,
         )
         return Response(resumen, status=status.HTTP_200_OK)
+
+
+class AplicarMoraView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request):
+        res = aplicar_recargo_mora_condominio(request.condominio, request.user)
+        return Response(res, status=status.HTTP_200_OK)
 
 
 class ConfiguracionCorreoSerializer(serializers.ModelSerializer):
@@ -880,6 +904,7 @@ urlpatterns = [
     path("morosidad/politica/", PoliticaCobranzaView.as_view(), name="morosidad-politica"),
     path("morosidad/historial/", HistorialNotificacionView.as_view(), name="morosidad-historial"),
     path("morosidad/notificar/", NotificarMorososView.as_view(), name="morosidad-notificar"),
+    path("morosidad/aplicar-mora/", AplicarMoraView.as_view(), name="morosidad-aplicar-mora"),
     path("residente/resumen/", ResidenteResumenView.as_view(), name="residente-resumen"),
 ]
 

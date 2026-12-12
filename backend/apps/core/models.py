@@ -1,3 +1,4 @@
+from decimal import Decimal
 import uuid
 
 from django.conf import settings
@@ -81,6 +82,9 @@ class PoliticaCobranza(TimeStampedModel):
     frecuencia_recordatorio_dias = models.PositiveSmallIntegerField(default=7)
     adjuntar_pdf_aviso = models.BooleanField(default=True)
     mensaje_personalizado = models.TextField(blank=True, default="")
+    tasa_mora_mensual_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
+    descuento_pronto_pago_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
+    dias_pronto_pago = models.PositiveSmallIntegerField(default=0)
 
 
 class HistorialNotificacion(NoDeleteModel, TenantModel):

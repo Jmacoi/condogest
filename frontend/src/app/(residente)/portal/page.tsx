@@ -376,6 +376,16 @@ export default function PortalResidentePage() {
           </p>
         )}
 
+        {data.politica_pronto_pago &&
+          Number(data.politica_pronto_pago.descuento_pronto_pago_pct) > 0 &&
+          data.politica_pronto_pago.dias_pronto_pago > 0 && (
+            <p className="mt-3.5 neu-pressed rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-accent)]">
+              Beneficio por pronto pago: paga antes del{" "}
+              <strong>día {data.politica_pronto_pago.dias_pronto_pago}</strong> del mes y ahorra{" "}
+              <strong>{Number(data.politica_pronto_pago.descuento_pronto_pago_pct)}%</strong> en tu aviso.
+            </p>
+          )}
+
         {data.inmuebles.length > 0 && (
           <Button
             variant={cooldownLeft > 0 ? "secondary" : "primary"}

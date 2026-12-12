@@ -1,6 +1,7 @@
 from decimal import Decimal
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 from apps.core.crypto import EncryptedCharField, EncryptedTextField
 from apps.core.models import NoDeleteModel, TenantModel, TimeStampedModel
@@ -28,14 +29,24 @@ class Periodo(NoDeleteModel, TenantModel):
         EMITIDO = "emitido"
         CERRADO = "cerrado"
 
+    class TipoCuota(models.TextChoices):
+        ORDINARIA = "ordinaria", "Cuota Ordinaria"
+        EXTRAORDINARIA = "extraordinaria", "Cuota Extraordinaria"
+
     anio = models.PositiveSmallIntegerField()
     mes = models.PositiveSmallIntegerField()
+    tipo_cuota = models.CharField(max_length=16, choices=TipoCuota.choices, default=TipoCuota.ORDINARIA)
+    titulo = models.CharField(max_length=120, blank=True, default="")
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.BORRADOR)
     fecha_emision = models.DateField(null=True, blank=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["condominio", "anio", "mes"], name="uniq_periodo_condominio")
+            models.UniqueConstraint(
+                fields=["condominio", "anio", "mes"],
+                condition=Q(tipo_cuota="ordinaria"),
+                name="uniq_periodo_ordinario_condominio",
+            )
         ]
 
 
@@ -70,9 +81,15 @@ class AvisoCobro(NoDeleteModel, TenantModel):
 
     inmueble = models.ForeignKey("condominios.Inmueble", on_delete=models.PROTECT, related_name="avisos")
     periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="avisos")
+    tipo_cuota = models.CharField(
+        max_length=16, choices=Periodo.TipoCuota.choices, default=Periodo.TipoCuota.ORDINARIA
+    )
     numero_recibo = models.CharField(max_length=30)
     monto_total_base = models.DecimalField(max_digits=12, decimal_places=2)
     monto_pagado_base = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    monto_recargo_mora_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    monto_descuento_pronto_pago_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    mora_aplicada_en = models.DateField(null=True, blank=True)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE)
     fecha_vencimiento = models.DateField()
 

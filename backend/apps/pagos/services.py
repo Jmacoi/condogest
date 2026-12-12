@@ -58,13 +58,55 @@ def aprobar_pago(pago_id, usuario_validador, notificar: bool = True, cuenta_id=N
 
     avisos = (
         AvisoCobro.objects.select_for_update(of=("self",))
+        .select_related("periodo")
         .filter(inmueble=inmueble, estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL])
         .order_by("periodo__anio", "periodo__mes", "fecha_vencimiento", "numero_recibo")
     )
+
+    from apps.core.models import PoliticaCobranza
+    from apps.finanzas.models import DetalleAvisoCobro
+    import calendar
+    from datetime import date as _date
+
+    politica = PoliticaCobranza.objects.filter(condominio_id=pago.condominio_id).first()
+    desc_pct = Decimal(politica.descuento_pronto_pago_pct) if politica else Decimal("0.00")
+    dias_pp = int(politica.dias_pronto_pago or 0) if politica else 0
+
     aplicados = []
     for aviso in avisos:
         if restante <= 0:
             break
+
+        # Fase 23: Descuento automático por pronto pago (si se paga completo dentro del plazo)
+        if (
+            desc_pct > Decimal("0.00")
+            and dias_pp > 0
+            and aviso.estado == AvisoCobro.Estado.PENDIENTE
+            and aviso.monto_pagado_base == Decimal("0.00")
+            and aviso.monto_descuento_pronto_pago_base == Decimal("0.00")
+            and aviso.monto_recargo_mora_base == Decimal("0.00")
+        ):
+            ultimo_dia = calendar.monthrange(aviso.periodo.anio, aviso.periodo.mes)[1]
+            fecha_limite = _date(aviso.periodo.anio, aviso.periodo.mes, min(dias_pp, ultimo_dia))
+            if pago.fecha_pago <= fecha_limite:
+                descuento = q2(aviso.monto_total_base * desc_pct / Decimal("100"))
+                neto_con_desc = q2(aviso.monto_total_base - descuento)
+                if descuento > Decimal("0.00") and restante >= neto_con_desc:
+                    DetalleAvisoCobro.objects.create(
+                        aviso_cobro=aviso,
+                        concepto=f"Descuento pronto pago ({desc_pct}%)",
+                        monto_correspondiente_base=-descuento,
+                    )
+                    aviso.monto_descuento_pronto_pago_base = descuento
+                    aviso.monto_total_base = neto_con_desc
+                    aviso.save(
+                        update_fields=[
+                            "monto_descuento_pronto_pago_base",
+                            "monto_total_base",
+                            "actualizado_en",
+                        ]
+                    )
+
         deuda = aviso.monto_total_base - aviso.monto_pagado_base
         if deuda <= 0:
             continue

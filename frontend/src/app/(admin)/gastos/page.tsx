@@ -49,6 +49,8 @@ export default function GastosPeriodosPage() {
   const [periodoOpen, setPeriodoOpen] = useState(false);
   const [nuevoAnio, setNuevoAnio] = useState(String(now.getFullYear()));
   const [nuevoMes, setNuevoMes] = useState(String(now.getMonth() + 1));
+  const [nuevoTipoCuota, setNuevoTipoCuota] = useState<"ordinaria" | "extraordinaria">("ordinaria");
+  const [nuevoTitulo, setNuevoTitulo] = useState("");
   const [creatingPeriodo, setCreatingPeriodo] = useState(false);
 
   // Modal nuevo gasto
@@ -134,11 +136,18 @@ export default function GastosPeriodosPage() {
       const res = await api.post<Periodo>("/periodos/", {
         anio: Number(nuevoAnio),
         mes: Number(nuevoMes),
+        tipo_cuota: nuevoTipoCuota,
+        titulo: nuevoTipoCuota === "extraordinaria" ? nuevoTitulo.trim() : "",
       });
       setPeriodoOpen(false);
+      setNuevoTipoCuota("ordinaria");
+      setNuevoTitulo("");
       await loadBase();
       setSelectedPeriodoId(res.data.id);
-      setFeedback({ type: "success", text: `Periodo ${formatMonthYear(res.data.mes, res.data.anio)} creado en borrador.` });
+      setFeedback({
+        type: "success",
+        text: `${res.data.tipo_cuota === "extraordinaria" ? "Cuota Extraordinaria" : "Periodo"} ${formatMonthYear(res.data.mes, res.data.anio)} creado en borrador.`,
+      });
     } catch (err) {
       setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo crear el periodo.") });
     } finally {
@@ -291,6 +300,16 @@ export default function GastosPeriodosPage() {
                   {p.estado}
                 </Badge>
               </div>
+              {p.tipo_cuota === "extraordinaria" && (
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <Badge variant="info" className="text-[10px]">
+                    Extraordinaria
+                  </Badge>
+                  {p.titulo && (
+                    <span className="text-[11px] text-[var(--neu-text-secondary)] truncate">{p.titulo}</span>
+                  )}
+                </div>
+              )}
               <p className="mt-2.5 text-lg font-bold tabular-nums text-[var(--neu-text-primary)]">
                 {formatMoney(p.total_gastos_base, base)}
               </p>
@@ -449,6 +468,29 @@ export default function GastosPeriodosPage() {
       {/* Modal Nuevo Periodo */}
       <Dialog open={periodoOpen} onClose={() => setPeriodoOpen(false)} title="Crear Periodo Contable">
         <form onSubmit={handleCreatePeriodo} className="space-y-4">
+          <div>
+            <Label htmlFor="p-tipo">Tipo de Cuota</Label>
+            <Select
+              id="p-tipo"
+              value={nuevoTipoCuota}
+              onChange={(e) => setNuevoTipoCuota(e.target.value as "ordinaria" | "extraordinaria")}
+            >
+              <option value="ordinaria">Cuota Ordinaria (gastos mensuales)</option>
+              <option value="extraordinaria">Cuota Extraordinaria (proyecto o fondo especial)</option>
+            </Select>
+          </div>
+          {nuevoTipoCuota === "extraordinaria" && (
+            <div>
+              <Label htmlFor="p-titulo">Concepto / Título de la Cuota Extraordinaria</Label>
+              <Input
+                id="p-titulo"
+                maxLength={120}
+                value={nuevoTitulo}
+                onChange={(e) => setNuevoTitulo(e.target.value)}
+                placeholder="Ej. Pintura de fachada / Reparación de ascensor"
+              />
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label htmlFor="p-mes">Mes</Label>

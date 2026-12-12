@@ -141,11 +141,16 @@ def generar_avisos_periodo(periodo_id, usuario, notificar: bool = True):
         fondo = q2(subtotal * condominio.porcentaje_fondo_reserva / Decimal("100"))
         total = subtotal + fondo
         secuencia += 1
+        if periodo.tipo_cuota == Periodo.TipoCuota.EXTRAORDINARIA:
+            num_recibo = f"E{periodo.anio}{periodo.mes:02d}-{str(periodo.id)[:4].upper()}-{secuencia:04d}"
+        else:
+            num_recibo = f"{periodo.anio}{periodo.mes:02d}-{secuencia:04d}"
         aviso = AvisoCobro.objects.create(
             condominio=condominio,
             inmueble=inmueble,
             periodo=periodo,
-            numero_recibo=f"{periodo.anio}{periodo.mes:02d}-{secuencia:04d}",
+            tipo_cuota=periodo.tipo_cuota,
+            numero_recibo=num_recibo,
             monto_total_base=total,
             fecha_vencimiento=vencimiento,
         )
@@ -213,3 +218,72 @@ def anular_aviso(aviso_id, usuario, motivo=""):
     aviso.save(update_fields=["estado", "actualizado_en"])
     registrar_auditoria(usuario, aviso, "anular", antes, {"estado": "anulado", "motivo": motivo})
     return aviso
+
+
+# ---------------------------------------------- Recargo de Mora Idempotente ----
+@transaction.atomic
+def aplicar_recargo_mora_condominio(condominio, usuario, fecha_ref=None) -> dict:
+    """Aplica recargo por mora de forma idempotente (máx. 1 vez por aviso vencido tras días de gracia)."""
+    from datetime import timedelta
+    from apps.core.notificaciones import obtener_politica_cobranza
+
+    hoy = fecha_ref or timezone.localdate()
+    politica = obtener_politica_cobranza(condominio)
+    tasa_pct = Decimal(politica.tasa_mora_mensual_pct or Decimal("0.00"))
+    if tasa_pct <= Decimal("0.00"):
+        return {"aplicados": 0, "total_recargo_base": "0.00", "tasa_mora_mensual_pct": "0.00"}
+
+    fecha_corte = hoy - timedelta(days=int(politica.dias_gracia_morosidad or 0))
+    avisos = (
+        AvisoCobro.objects.select_for_update(of=("self",))
+        .filter(
+            condominio=condominio,
+            estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL],
+            fecha_vencimiento__lt=fecha_corte,
+            mora_aplicada_en__isnull=True,
+        )
+        .order_by("fecha_vencimiento", "numero_recibo")
+    )
+
+    aplicados = 0
+    total_recargo = Decimal("0.00")
+    for aviso in avisos:
+        saldo = q2(aviso.monto_total_base - aviso.monto_pagado_base)
+        if saldo <= Decimal("0.00"):
+            continue
+        recargo = q2(saldo * tasa_pct / Decimal("100"))
+        if recargo <= Decimal("0.00"):
+            continue
+
+        antes_total = aviso.monto_total_base
+        DetalleAvisoCobro.objects.create(
+            aviso_cobro=aviso,
+            concepto=f"Recargo por mora ({tasa_pct}%)",
+            monto_correspondiente_base=recargo,
+        )
+        aviso.monto_recargo_mora_base = q2(aviso.monto_recargo_mora_base + recargo)
+        aviso.monto_total_base = q2(aviso.monto_total_base + recargo)
+        aviso.mora_aplicada_en = hoy
+        aviso.save(
+            update_fields=[
+                "monto_recargo_mora_base",
+                "monto_total_base",
+                "mora_aplicada_en",
+                "actualizado_en",
+            ]
+        )
+        registrar_auditoria(
+            usuario=usuario,
+            instancia=aviso,
+            accion="aplicar_mora",
+            antes={"monto_total_base": antes_total},
+            despues={"monto_total_base": aviso.monto_total_base, "recargo_mora": recargo},
+        )
+        aplicados += 1
+        total_recargo = q2(total_recargo + recargo)
+
+    return {
+        "aplicados": aplicados,
+        "total_recargo_base": f"{total_recargo:.2f}",
+        "tasa_mora_mensual_pct": f"{tasa_pct:.2f}",
+    }

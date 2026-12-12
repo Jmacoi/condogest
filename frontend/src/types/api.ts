@@ -95,6 +95,8 @@ export interface Periodo {
   id: string;
   anio: number;
   mes: number;
+  tipo_cuota?: "ordinaria" | "extraordinaria";
+  titulo?: string;
   estado: "borrador" | "emitido" | "cerrado";
   fecha_emision: string | null;
   total_gastos_base: string;
@@ -227,6 +229,11 @@ export interface ResidenteResumenData {
     tasa_otra_ves: string;
   } | null;
   tasas: TasasSnapshot;
+  politica_pronto_pago?: {
+    descuento_pronto_pago_pct: string;
+    dias_pronto_pago: number;
+    tasa_mora_mensual_pct: string;
+  };
   inmuebles: ResidenteInmuebleResumen[];
   cuentas_bancarias?: CuentaBancariaPublica[];
   avisos: AvisoCobro[];
@@ -327,6 +334,9 @@ export interface PoliticaCobranza {
   frecuencia_recordatorio_dias: number;
   adjuntar_pdf_aviso: boolean;
   mensaje_personalizado: string;
+  tasa_mora_mensual_pct?: string;
+  descuento_pronto_pago_pct?: string;
+  dias_pronto_pago?: number;
 }
 
 export interface HistorialNotificacion {

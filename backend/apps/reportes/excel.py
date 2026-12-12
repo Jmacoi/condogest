@@ -137,11 +137,15 @@ def morosidad_xlsx(condominio):
                 else "Sin inquilino",
                 0,
                 a.fecha_vencimiento,
+                Decimal("0.00"),
+                Decimal("0.00"),
                 q2(a.inmueble.deuda_inicial_base or Decimal("0.00")),
             ],
         )
         fila[2] += 1
-        fila[4] = q2(fila[4] + (a.monto_total_base - a.monto_pagado_base))
+        fila[4] = q2(fila[4] + (a.monto_recargo_mora_base or Decimal("0.00")))
+        fila[5] = q2(fila[5] + (a.monto_descuento_pronto_pago_base or Decimal("0.00")))
+        fila[6] = q2(fila[6] + (a.monto_total_base - a.monto_pagado_base))
     # Incluir inmuebles con deuda inicial pendiente sin avisos emitidos
     inm_extra = (
         Inmueble.objects.filter(condominio=condominio, deuda_inicial_base__gt=0)
@@ -155,16 +159,26 @@ def morosidad_xlsx(condominio):
                 (inm.propietario.nombre_completo or inm.propietario.email) if inm.propietario_id else "Sin inquilino",
                 0,
                 timezone.localdate(),
+                Decimal("0.00"),
+                Decimal("0.00"),
                 q2(inm.deuda_inicial_base or Decimal("0.00")),
             ]
     filas = list(por_inmueble.values())
     return _libro(
         "Morosidad",
-        ["Inmueble", "Propietario", "Avisos pendientes", "Vencimiento más antiguo", f"Deuda ({condominio.moneda_base})"],
+        [
+            "Inmueble",
+            "Propietario",
+            "Avisos pendientes",
+            "Vencimiento más antiguo",
+            f"Recargo Mora ({condominio.moneda_base})",
+            f"Desc. Pronto Pago ({condominio.moneda_base})",
+            f"Deuda Neta ({condominio.moneda_base})",
+        ],
         filas,
-        "E",
-        {"D": "DD/MM/YYYY", "E": NUM},
-        [22, 32, 18, 24, 18],
+        "G",
+        {"D": "DD/MM/YYYY", "E": NUM, "F": NUM, "G": NUM},
+        [22, 32, 18, 24, 18, 18, 18],
         condominio=condominio,
     )
 
