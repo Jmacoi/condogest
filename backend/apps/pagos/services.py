@@ -90,6 +90,15 @@ def aprobar_pago(pago_id, usuario_validador, notificar: bool = True):
         inmueble.saldo_a_favor_base = q2(inmueble.saldo_a_favor_base + restante)
         inm_update_fields.append("saldo_a_favor_base")
 
+    # Si ya no tiene deuda pendiente tras aplicar el pago, limpiar moroso_manual automáticamente
+    if inmueble.moroso_manual and (inmueble.deuda_inicial_base or Decimal("0.00")) <= 0:
+        quedan_avisos = AvisoCobro.objects.filter(
+            inmueble=inmueble, estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]
+        ).exists()
+        if not quedan_avisos:
+            inmueble.moroso_manual = False
+            inm_update_fields.append("moroso_manual")
+
     if inm_update_fields:
         inmueble.save(update_fields=[*inm_update_fields, "actualizado_en"])
 

@@ -208,7 +208,7 @@ class InmuebleSerializer(serializers.ModelSerializer):
         return f"{self._calc_deuda(obj):.2f}"
 
     def get_es_moroso(self, obj) -> bool:
-        return bool(obj.moroso_manual or self._calc_deuda(obj) > Decimal("0"))
+        return self._calc_deuda(obj) > Decimal("0")
 
 
 class InmuebleCreateSerializer(serializers.Serializer):
@@ -342,7 +342,7 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                     propietario=prop,
                     saldo_a_favor_base=data["saldo_a_favor_base"],
                     deuda_inicial_base=data["deuda_inicial_base"],
-                    moroso_manual=data["moroso_manual"],
+                    moroso_manual=data["deuda_inicial_base"] > Decimal("0"),
                 )
         except IntegrityError:
             return Response(
@@ -408,11 +408,12 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 "alicuota",
                 "saldo_a_favor_base",
                 "deuda_inicial_base",
-                "moroso_manual",
             ):
                 if field in data:
                     val = data[field].strip() if isinstance(data[field], str) else data[field]
                     setattr(inmueble, field, val)
+            if "deuda_inicial_base" in data:
+                inmueble.moroso_manual = (inmueble.deuda_inicial_base or Decimal("0")) > Decimal("0")
             try:
                 with transaction.atomic():
                     inmueble.save()

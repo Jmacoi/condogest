@@ -111,9 +111,9 @@ class SolvenciaPdfView(APIView):
         )
         _verificar_acceso(request, inmueble)
         deuda = pdf.deuda_inmueble(inmueble)
-        if deuda > 0 or inmueble.moroso_manual:
+        if deuda > 0:
             raise ValidationError(
-                f"El inmueble presenta morosidad o deuda pendiente ({deuda}); no se puede emitir la carta de solvencia."
+                f"El inmueble tiene deuda pendiente ({deuda}); no se puede emitir la carta de solvencia."
             )
         return _descarga(pdf.solvencia_pdf(inmueble), "application/pdf", f"solvencia-{inmueble.identificador}.pdf")
 

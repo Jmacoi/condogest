@@ -52,7 +52,7 @@ def calcular_deuda_inmueble(inmueble) -> Decimal:
 
 
 def es_inmueble_moroso(inmueble) -> bool:
-    return bool(inmueble.moroso_manual or calcular_deuda_inmueble(inmueble) > Decimal("0.00"))
+    return calcular_deuda_inmueble(inmueble) > Decimal("0.00")
 
 
 # ------------------------------------------------------------- Avisos ------

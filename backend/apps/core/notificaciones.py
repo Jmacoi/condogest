@@ -549,8 +549,8 @@ def notificar_morosidad_inmueble(
     politica = politica or obtener_politica_cobranza(condo)
     destinos = _destinatarios_inmueble(inmueble)
     deuda_inicial = inmueble.deuda_inicial_base or Decimal("0")
-    tiene_mora_manual = bool(inmueble.moroso_manual or deuda_inicial > Decimal("0"))
-    if not destinos or (not avisos_pendientes and not tiene_mora_manual):
+    tiene_deuda_inicial = deuda_inicial > Decimal("0")
+    if not destinos or (not avisos_pendientes and not tiene_deuda_inicial):
         return {"enviado": False, "omitido": True, "motivo": "sin_destinatarios_o_avisos"}
 
     if not forzar and politica.frecuencia_recordatorio_dias > 0:
@@ -703,12 +703,10 @@ def ejecutar_cobranza_condominio(
     for aviso in qs:
         por_inmueble.setdefault(aviso.inmueble_id, (aviso.inmueble, []))[1].append(aviso)
 
-    # También incluir inmuebles marcados como morosos manuales o con deuda inicial aunque no tengan aviso emitido
+    # También incluir inmuebles con deuda inicial aunque no tengan aviso emitido
     inm_manuales = Inmueble.objects.filter(
-        condominio=condominio
-    ).filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0)).select_related(
-        "condominio", "propietario", "inquilino"
-    )
+        condominio=condominio, deuda_inicial_base__gt=0
+    ).select_related("condominio", "propietario", "inquilino")
     if inmueble_ids:
         inm_manuales = inm_manuales.filter(id__in=inmueble_ids)
     for inm in inm_manuales:

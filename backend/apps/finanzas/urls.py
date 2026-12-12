@@ -441,9 +441,7 @@ class DashboardAdminView(APIView):
             )
         )
         manuales_ids = set(
-            Inmueble.objects.filter(condominio=condo)
-            .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
-            .values_list("id", flat=True)
+            Inmueble.objects.filter(condominio=condo, deuda_inicial_base__gt=0).values_list("id", flat=True)
         )
         morosos_ids = con_deuda_ids | manuales_ids
         inmuebles_morosos = len(morosos_ids)
@@ -603,7 +601,7 @@ class ResidenteResumenView(APIView):
                         "alicuota": f"{i.alicuota}",
                         "saldo_a_favor_base": f"{q2(i.saldo_a_favor_base):.2f}",
                         "deuda_base": f"{q2(deuda_por_inmueble[i.id]):.2f}",
-                        "solvente": (deuda_por_inmueble[i.id] <= 0) and not i.moroso_manual,
+                        "solvente": deuda_por_inmueble[i.id] <= 0,
                     }
                     for i in inmuebles
                 ],

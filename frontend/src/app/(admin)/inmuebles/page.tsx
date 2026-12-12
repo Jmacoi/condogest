@@ -89,7 +89,6 @@ export default function InmueblesPage() {
     propietario_email: "",
     propietario_nombre: "",
     saldo_a_favor_base: "0.00",
-    moroso_manual: false,
     deuda_inicial_base: "0.00",
   });
 
@@ -100,7 +99,6 @@ export default function InmueblesPage() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editForm, setEditForm] = useState({
     estado_ocupacion: "ocupado" as EstadoOcupacion,
-    moroso_manual: false,
     deuda_inicial_base: "0.00",
     propietario_email: "",
     propietario_nombre: "",
@@ -281,7 +279,7 @@ export default function InmueblesPage() {
     try {
       await api.post("/inmuebles/", {
         ...form,
-        deuda_inicial_base: form.moroso_manual ? form.deuda_inicial_base || "0.00" : "0.00",
+        deuda_inicial_base: form.deuda_inicial_base || "0.00",
       });
       setCreateOpen(false);
       setForm({
@@ -295,7 +293,6 @@ export default function InmueblesPage() {
         propietario_email: "",
         propietario_nombre: "",
         saldo_a_favor_base: "0.00",
-        moroso_manual: false,
         deuda_inicial_base: "0.00",
       });
       setFeedback({ type: "success", text: "Inmueble creado correctamente." });
@@ -311,7 +308,6 @@ export default function InmueblesPage() {
     setEditingInm(inm);
     setEditForm({
       estado_ocupacion: inm.estado_ocupacion ?? "ocupado",
-      moroso_manual: Boolean(inm.es_moroso || inm.moroso_manual || Number(inm.deuda_base) > 0),
       deuda_inicial_base: inm.deuda_inicial_base ?? "0.00",
       propietario_email: inm.propietario_email || "",
       propietario_nombre: inm.propietario_nombre || "",
@@ -326,8 +322,7 @@ export default function InmueblesPage() {
     try {
       await api.patch(`/inmuebles/${editingInm.id}/`, {
         estado_ocupacion: editForm.estado_ocupacion,
-        moroso_manual: editForm.moroso_manual,
-        deuda_inicial_base: editForm.moroso_manual ? editForm.deuda_inicial_base || "0.00" : "0.00",
+        deuda_inicial_base: editForm.deuda_inicial_base || "0.00",
         propietario_email: editForm.propietario_email.trim(),
         propietario_nombre: editForm.propietario_nombre.trim(),
       });
@@ -615,7 +610,7 @@ export default function InmueblesPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {filtered.map((inm) => {
-                    const esMoroso = Boolean(inm.es_moroso || Number(inm.deuda_base) > 0);
+                    const esMoroso = Number(inm.deuda_base) > 0;
                     const sinInquilino = inm.estado_ocupacion === "sin_inquilino";
                     return (
                       <tr key={inm.id} className="transition-colors">
@@ -808,21 +803,7 @@ export default function InmueblesPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="inm-solv">Estado de Solvencia Inicial</Label>
-              <Select
-                id="inm-solv"
-                value={form.moroso_manual ? "moroso" : "solvente"}
-                onChange={(e) => setForm({ ...form, moroso_manual: e.target.value === "moroso" })}
-              >
-                <option value="solvente">Solvente (al día)</option>
-                <option value="moroso">Moroso (con deuda pendiente)</option>
-              </Select>
-            </div>
-          </div>
-
-          {form.moroso_manual && (
-            <div>
-              <Label htmlFor="inm-deuda-ini">Deuda inicial pendiente ({base})</Label>
+              <Label htmlFor="inm-deuda-ini">Deuda inicial ({base}, opcional)</Label>
               <Input
                 id="inm-deuda-ini"
                 type="number"
@@ -833,7 +814,11 @@ export default function InmueblesPage() {
                 placeholder="0.00"
               />
             </div>
-          )}
+          </div>
+
+          <p className="text-xs text-[var(--neu-text-secondary)]">
+            El estado <strong>Solvente</strong> / <strong>Moroso</strong> se calcula automáticamente según la deuda total (0,00 = Solvente; mayor a 0,00 = Moroso).
+          </p>
 
           <div>
             <Label htmlFor="inm-email">
@@ -870,12 +855,12 @@ export default function InmueblesPage() {
         </form>
       </Dialog>
 
-      {/* Modal Cambiar Estado del Inmueble */}
+      {/* Modal Editar Inmueble */}
       <Dialog
         open={Boolean(editingInm)}
         onClose={() => setEditingInm(null)}
-        title={`Estado de ${editingInm?.identificador ?? "Inmueble"}`}
-        description="Actualiza la ocupación (con o sin inquilino), solvencia o deuda inicial de esta unidad."
+        title={`Editar ${editingInm?.identificador ?? "Inmueble"}`}
+        description="Actualiza la ocupación, deuda inicial o datos del propietario. La solvencia se calcula automáticamente según la deuda."
       >
         <form onSubmit={handleUpdateEstado} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -894,20 +879,6 @@ export default function InmueblesPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="ed-solv">Estado de Solvencia</Label>
-              <Select
-                id="ed-solv"
-                value={editForm.moroso_manual ? "moroso" : "solvente"}
-                onChange={(e) => setEditForm({ ...editForm, moroso_manual: e.target.value === "moroso" })}
-              >
-                <option value="solvente">Solvente</option>
-                <option value="moroso">Moroso</option>
-              </Select>
-            </div>
-          </div>
-
-          {editForm.moroso_manual && (
-            <div>
               <Label htmlFor="ed-deuda">Deuda inicial ({base})</Label>
               <Input
                 id="ed-deuda"
@@ -918,7 +889,11 @@ export default function InmueblesPage() {
                 onChange={(e) => setEditForm({ ...editForm, deuda_inicial_base: e.target.value })}
               />
             </div>
-          )}
+          </div>
+
+          <p className="text-xs text-[var(--neu-text-secondary)]">
+            El estado <strong>Solvente</strong> / <strong>Moroso</strong> cambia automáticamente al aprobar pagos o cuando la deuda total queda en 0,00.
+          </p>
 
           <div>
             <Label htmlFor="ed-email">

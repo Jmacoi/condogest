@@ -171,9 +171,7 @@ def _morosidad_widget(condominio) -> dict:
         )
     )
     manuales_ids = set(
-        Inmueble.objects.filter(condominio=condominio)
-        .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
-        .values_list("id", flat=True)
+        Inmueble.objects.filter(condominio=condominio, deuda_inicial_base__gt=0).values_list("id", flat=True)
     )
     morosos = len(con_aviso_ids | manuales_ids)
     return {

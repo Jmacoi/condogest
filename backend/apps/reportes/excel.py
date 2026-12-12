@@ -141,10 +141,9 @@ def morosidad_xlsx(condominio):
         )
         fila[2] += 1
         fila[4] = q2(fila[4] + (a.monto_total_base - a.monto_pagado_base))
-    # Incluir inmuebles con deuda inicial o morosidad manual sin avisos pendientes
+    # Incluir inmuebles con deuda inicial pendiente sin avisos emitidos
     inm_extra = (
-        Inmueble.objects.filter(condominio=condominio)
-        .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
+        Inmueble.objects.filter(condominio=condominio, deuda_inicial_base__gt=0)
         .select_related("propietario")
         .order_by("torre_o_zona", "identificador")
     )
@@ -213,7 +212,7 @@ def inmuebles_xlsx(condominio):
             Decimal("0.00"),
         )
         deuda = q2(deuda_avisos + (inm.deuda_inicial_base or Decimal("0.00")))
-        es_moroso = bool(inm.moroso_manual or deuda > 0)
+        es_moroso = deuda > 0
         filas.append([
             inm.torre_o_zona,
             inm.identificador,
