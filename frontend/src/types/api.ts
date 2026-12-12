@@ -179,6 +179,13 @@ export interface DashboardAdminData {
   total_inmuebles: number;
   inmuebles_solventes: number;
   inmuebles_morosos: number;
+  correos_pendientes?: {
+    morosos_sin_notificar: number;
+    correos_fallidos: number;
+    sugerencias_abiertas: number;
+    solicitudes_residentes: number;
+    total: number;
+  };
   serie_mensual: {
     periodo: string;
     facturado_base: string;

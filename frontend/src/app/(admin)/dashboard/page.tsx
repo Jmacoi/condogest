@@ -9,6 +9,10 @@ import {
   ArrowRight,
   Building,
   CheckCircle2,
+  Mail,
+  MailWarning,
+  MessageSquareText,
+  UserCheck,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -204,6 +208,114 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Correos y Notificaciones Pendientes */}
+      {data.correos_pendientes && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Mail className="h-4 w-4 text-[var(--neu-accent)]" />
+                Correos y Notificaciones Pendientes
+              </CardTitle>
+              <CardDescription>
+                Resumen rápido de cobranzas por enviar, correos con error, buzón y solicitudes de vecinos
+              </CardDescription>
+            </div>
+            <Badge
+              variant={
+                data.correos_pendientes.correos_fallidos > 0
+                  ? "danger"
+                  : data.correos_pendientes.total > 0
+                    ? "warning"
+                    : "success"
+              }
+              className="w-fit shrink-0"
+            >
+              {data.correos_pendientes.total === 0
+                ? "Todo al día"
+                : `${data.correos_pendientes.total} pendiente(s)`}
+            </Badge>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Link
+              href="/morosidad"
+              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Cobranza por enviar</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+                  {data.correos_pendientes.morosos_sin_notificar}
+                </p>
+              </div>
+              <MailWarning
+                className={`h-5 w-5 shrink-0 ${
+                  data.correos_pendientes.morosos_sin_notificar > 0
+                    ? "text-[var(--neu-warning)]"
+                    : "text-[var(--neu-text-secondary)]"
+                }`}
+              />
+            </Link>
+
+            <Link
+              href="/morosidad"
+              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Correos fallidos (30d)</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+                  {data.correos_pendientes.correos_fallidos}
+                </p>
+              </div>
+              <AlertTriangle
+                className={`h-5 w-5 shrink-0 ${
+                  data.correos_pendientes.correos_fallidos > 0
+                    ? "text-[var(--neu-danger)]"
+                    : "text-[var(--neu-text-secondary)]"
+                }`}
+              />
+            </Link>
+
+            <Link
+              href="/comunidad"
+              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Buzón sin responder</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+                  {data.correos_pendientes.sugerencias_abiertas}
+                </p>
+              </div>
+              <MessageSquareText
+                className={`h-5 w-5 shrink-0 ${
+                  data.correos_pendientes.sugerencias_abiertas > 0
+                    ? "text-[var(--neu-info)]"
+                    : "text-[var(--neu-text-secondary)]"
+                }`}
+              />
+            </Link>
+
+            <Link
+              href="/inmuebles"
+              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Solicitudes vecinos</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--neu-text-primary)]">
+                  {data.correos_pendientes.solicitudes_residentes}
+                </p>
+              </div>
+              <UserCheck
+                className={`h-5 w-5 shrink-0 ${
+                  data.correos_pendientes.solicitudes_residentes > 0
+                    ? "text-[var(--neu-accent)]"
+                    : "text-[var(--neu-text-secondary)]"
+                }`}
+              />
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Gráficos y Estado de Inmuebles */}
       <div className="grid gap-6 lg:grid-cols-3">

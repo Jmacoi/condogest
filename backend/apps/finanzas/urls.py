@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import timedelta
 from decimal import Decimal
 import uuid
 
@@ -444,8 +445,44 @@ class DashboardAdminView(APIView):
             .filter(Q(moroso_manual=True) | Q(deuda_inicial_base__gt=0))
             .values_list("id", flat=True)
         )
-        inmuebles_morosos = len(con_deuda_ids | manuales_ids)
+        morosos_ids = con_deuda_ids | manuales_ids
+        inmuebles_morosos = len(morosos_ids)
         inmuebles_solventes = max(total_inmuebles - inmuebles_morosos, 0)
+
+        # Correos y notificaciones pendientes de atención para el Dashboard
+        from apps.comunidad.models import Sugerencia
+        from apps.usuarios.models import SolicitudAccesoResidente
+
+        politica_cob = obtener_politica_cobranza(condo)
+        ventana_dias = max(int(politica_cob.frecuencia_recordatorio_dias or 7), 1)
+        notificados_recientes = set(
+            HistorialNotificacion.objects.filter(
+                condominio=condo,
+                inmueble_id__in=morosos_ids,
+                tipo=HistorialNotificacion.Tipo.MOROSIDAD,
+                estado=HistorialNotificacion.Estado.ENVIADO,
+                creado_en__gte=timezone.now() - timedelta(days=ventana_dias),
+            ).values_list("inmueble_id", flat=True)
+        )
+        morosos_sin_notificar = len(morosos_ids - notificados_recientes)
+        correos_fallidos = HistorialNotificacion.objects.filter(
+            condominio=condo,
+            estado=HistorialNotificacion.Estado.FALLIDO,
+            creado_en__gte=timezone.now() - timedelta(days=30),
+        ).count()
+        sugerencias_abiertas = Sugerencia.objects.filter(
+            condominio=condo, estado=Sugerencia.Estado.ABIERTA
+        ).count()
+        solicitudes_residentes = SolicitudAccesoResidente.objects.filter(
+            condominio=condo, estado=SolicitudAccesoResidente.Estado.PENDIENTE
+        ).count()
+        correos_pendientes = {
+            "morosos_sin_notificar": morosos_sin_notificar,
+            "correos_fallidos": correos_fallidos,
+            "sugerencias_abiertas": sugerencias_abiertas,
+            "solicitudes_residentes": solicitudes_residentes,
+            "total": morosos_sin_notificar + correos_fallidos + sugerencias_abiertas + solicitudes_residentes,
+        }
 
         # Serie mensual de últimos 6 periodos emitidos/cerrados en 1 sola consulta SQL
         periodos = list(
@@ -488,6 +525,7 @@ class DashboardAdminView(APIView):
                 "total_inmuebles": total_inmuebles,
                 "inmuebles_solventes": inmuebles_solventes,
                 "inmuebles_morosos": inmuebles_morosos,
+                "correos_pendientes": correos_pendientes,
                 "serie_mensual": serie_mensual,
             }
         )
