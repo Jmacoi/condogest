@@ -4,6 +4,7 @@ import logging
 import urllib.request
 from datetime import timedelta
 from decimal import Decimal
+from email.utils import parseaddr
 from html import escape
 
 from django.conf import settings
@@ -49,6 +50,31 @@ def enviar_correo(
     provider = getattr(settings, "EMAIL_PROVIDER", "console").lower()
     remitente = getattr(settings, "DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>")
     adjuntos = adjuntos or []
+
+    if provider == "brevo":
+        api_key = getattr(settings, "BREVO_API_KEY", "")
+        if not api_key:
+            raise ValueError("BREVO_API_KEY no está configurado.")
+        sender_name, sender_email = parseaddr(remitente)
+        sender_email = sender_email or remitente.strip()
+        payload = {
+            "sender": {"name": sender_name or "CondoGest", "email": sender_email},
+            "to": [{"email": d} for d in destinos],
+            "subject": asunto,
+            "textContent": texto,
+            "htmlContent": html,
+        }
+        if adjuntos:
+            payload["attachment"] = [
+                {"name": nombre, "content": base64.b64encode(contenido).decode("ascii")}
+                for nombre, contenido, _ in adjuntos
+            ]
+        _post_json(
+            "https://api.brevo.com/v3/smtp/email",
+            {"api-key": api_key, "accept": "application/json"},
+            payload,
+        )
+        return len(destinos)
 
     if provider == "resend":
         api_key = getattr(settings, "RESEND_API_KEY", "")

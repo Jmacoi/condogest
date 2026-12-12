@@ -201,10 +201,11 @@ CELERY_BEAT_SCHEDULE = {
 
 PAGO_COOLDOWN_SECONDS = int(os.getenv("PAGO_COOLDOWN_SECONDS", "60"))
 
-# Notificaciones por correo (Resend / SendGrid / SMTP / Console)
+# Notificaciones por correo (Brevo / Resend / SendGrid / SMTP / Console)
 EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "console")
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "CondoGest <no-reply@condogest.ve>")
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY", "")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
