@@ -13,6 +13,7 @@ import {
   MailWarning,
   FileSpreadsheet,
   ShieldCheck,
+  MessageSquareText,
   LogOut,
   Menu,
   X,
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { href: "/gastos", label: "Gastos y Periodos", icon: Receipt },
   { href: "/conciliacion", label: "Conciliación", icon: CheckCircle2 },
   { href: "/morosidad", label: "Cobranza Morosos", icon: MailWarning },
+  { href: "/comunidad", label: "Comunidad y Buzón", icon: MessageSquareText },
   { href: "/reportes", label: "Reportes PDF / Excel", icon: FileSpreadsheet },
   { href: "/plan", label: "Plan y Seguridad", icon: ShieldCheck },
 ];

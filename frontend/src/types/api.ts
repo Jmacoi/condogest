@@ -374,3 +374,23 @@ export interface CuentaBancariaCondominio {
   creado_en: string;
 }
 
+export type CategoriaSugerencia = "sugerencia" | "queja" | "mantenimiento" | "solicitud";
+export type EstadoSugerencia = "abierta" | "en_revision" | "respondida" | "cerrada";
+
+export interface Sugerencia {
+  id: string;
+  categoria: CategoriaSugerencia;
+  asunto: string;
+  descripcion: string;
+  estado: EstadoSugerencia;
+  respuesta_admin: string;
+  respondido_en: string | null;
+  respondido_por_nombre: string | null;
+  autor_nombre: string;
+  autor_email: string;
+  inmueble: string | null;
+  inmueble_label: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+

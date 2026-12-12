@@ -11,6 +11,7 @@ import {
   FileText,
   Receipt,
   Upload,
+  MessageSquarePlus,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
@@ -22,11 +23,11 @@ import {
   METODO_LABELS,
   METODO_MONEDA,
 } from "@/lib/format";
-import type { MetodoPago, ResidenteResumenData } from "@/types/api";
+import type { CategoriaSugerencia, MetodoPago, ResidenteResumenData, Sugerencia } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 
 export default function PortalResidentePage() {
@@ -50,6 +51,16 @@ export default function PortalResidentePage() {
   const [pagoComprobante, setPagoComprobante] = useState<File | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
+
+  // Buzón de Sugerencias del residente
+  const [sugerencias, setSugerencias] = useState<Sugerencia[]>([]);
+  const [sugOpen, setSugOpen] = useState(false);
+  const [savingSug, setSavingSug] = useState(false);
+  const [sugForm, setSugForm] = useState({
+    categoria: "sugerencia" as CategoriaSugerencia,
+    asunto: "",
+    descripcion: "",
+  });
 
   const cooldownStorageKey = condoId ? `condo_pago_cooldown_${condoId}` : null;
 
@@ -96,8 +107,12 @@ export default function PortalResidentePage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const res = await api.get<ResidenteResumenData>("/residente/resumen/");
+      const [res, sugRes] = await Promise.all([
+        api.get<ResidenteResumenData>("/residente/resumen/"),
+        api.get<Sugerencia[]>("/sugerencias/").catch(() => ({ data: [] as Sugerencia[] })),
+      ]);
       setData(res.data);
+      setSugerencias(sugRes.data);
       if (res.data.inmuebles.length > 0) {
         setPagoInmueble((prev) =>
           res.data.inmuebles.some((i) => i.id === prev) ? prev : res.data.inmuebles[0].id
@@ -109,6 +124,27 @@ export default function PortalResidentePage() {
       setLoading(false);
     }
   }, [condoId]);
+
+  async function handleCrearSugerencia(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingSug(true);
+    setFeedback(null);
+    try {
+      await api.post("/sugerencias/", {
+        categoria: sugForm.categoria,
+        asunto: sugForm.asunto.trim(),
+        descripcion: sugForm.descripcion.trim(),
+      });
+      setSugOpen(false);
+      setSugForm({ categoria: "sugerencia", asunto: "", descripcion: "" });
+      setFeedback({ type: "success", text: "Tu mensaje fue enviado al Buzón de Sugerencias." });
+      await loadResumen();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo enviar tu mensaje.") });
+    } finally {
+      setSavingSug(false);
+    }
+  }
 
   useEffect(() => {
     void loadResumen();
@@ -513,6 +549,108 @@ export default function PortalResidentePage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Buzón de Sugerencias */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3">
+          <div>
+            <CardTitle>Buzón de Sugerencias</CardTitle>
+            <CardDescription>Envía sugerencias, quejas o reportes de mantenimiento</CardDescription>
+          </div>
+          <Button size="sm" variant="primary" onClick={() => setSugOpen(true)}>
+            <MessageSquarePlus className="h-4 w-4" />
+            Nuevo Mensaje
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {sugerencias.length === 0 ? (
+            <div className="neu-pressed rounded-2xl py-6 text-center text-xs text-[var(--neu-text-secondary)]">
+              Aún no has enviado mensajes a la administración.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {sugerencias.slice(0, 6).map((s) => (
+                <div
+                  key={s.id}
+                  className="rounded-2xl bg-[var(--neu-bg)] p-3.5 shadow-[var(--neu-elevation-sm)] space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-[var(--neu-text-primary)]">{s.asunto}</p>
+                    <Badge
+                      variant={
+                        s.estado === "respondida" ? "success" : s.estado === "en_revision" ? "info" : "warning"
+                      }
+                    >
+                      {s.estado === "en_revision" ? "En revisión" : s.estado}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-[var(--neu-text-secondary)]">{s.descripcion}</p>
+                  {s.respuesta_admin && (
+                    <div className="neu-pressed rounded-xl p-2.5 text-xs text-[var(--neu-text-primary)]">
+                      <span className="font-semibold text-[var(--neu-accent)]">Respuesta: </span>
+                      {s.respuesta_admin}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Modal Nueva Sugerencia */}
+      <Dialog
+        open={sugOpen}
+        onClose={() => setSugOpen(false)}
+        title="Buzón de Sugerencias"
+        description="Tu mensaje llegará directamente a la administración y junta de condominio."
+      >
+        <form onSubmit={handleCrearSugerencia} className="space-y-4">
+          <div>
+            <Label htmlFor="sug-cat">Categoría</Label>
+            <Select
+              id="sug-cat"
+              value={sugForm.categoria}
+              onChange={(e) => setSugForm({ ...sugForm, categoria: e.target.value as CategoriaSugerencia })}
+            >
+              <option value="sugerencia">Sugerencia</option>
+              <option value="mantenimiento">Reporte de Mantenimiento</option>
+              <option value="queja">Queja / Reclamo</option>
+              <option value="solicitud">Solicitud Administrativa</option>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="sug-asunto">Asunto *</Label>
+            <Input
+              id="sug-asunto"
+              required
+              minLength={3}
+              value={sugForm.asunto}
+              onChange={(e) => setSugForm({ ...sugForm, asunto: e.target.value })}
+              placeholder="Ej. Iluminación en pasillo del piso 3"
+            />
+          </div>
+          <div>
+            <Label htmlFor="sug-desc">Detalle *</Label>
+            <Textarea
+              id="sug-desc"
+              required
+              minLength={5}
+              value={sugForm.descripcion}
+              onChange={(e) => setSugForm({ ...sugForm, descripcion: e.target.value })}
+              placeholder="Describe tu sugerencia o reporte..."
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setSugOpen(false)} disabled={savingSug}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={savingSug}>
+              {savingSug ? "Enviando..." : "Enviar Mensaje"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
       {/* Modal Reportar Pago */}
       <Dialog
