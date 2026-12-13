@@ -148,27 +148,29 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1.5" aria-label="Navegación administrativa">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex min-h-[40px] items-center gap-3 rounded-2xl px-3.5 py-2 text-sm transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2",
-                  active
-                    ? "neu-pressed font-semibold text-[var(--neu-accent)]"
-                    : "font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] hover:shadow-[var(--neu-elevation-sm)]"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+        <div className="neu-scroll-well flex-1 min-h-0 overflow-hidden mx-2 rounded-2xl">
+          <nav className="h-full space-y-1 overflow-y-auto px-2 py-2.5" aria-label="Navegación administrativa">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex min-h-[40px] items-center gap-3 rounded-2xl px-3.5 py-2 text-sm transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2",
+                    active
+                      ? "neu-pressed font-semibold text-[var(--neu-accent)]"
+                      : "font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] hover:shadow-[var(--neu-elevation-sm)]"
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
 
         <div className="shrink-0 p-3 space-y-2">
           <Link
@@ -235,28 +237,30 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-2" aria-label="Navegación móvil">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      "flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition-all duration-150",
-                      active
-                        ? "neu-pressed font-semibold text-[var(--neu-accent)]"
-                        : "font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] hover:shadow-[var(--neu-elevation-sm)]"
-                    )}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+            <div className="neu-scroll-well flex-1 min-h-0 overflow-hidden mx-2.5 rounded-2xl">
+              <nav className="h-full space-y-1.5 overflow-y-auto px-2 py-3" aria-label="Navegación móvil">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={cn(
+                        "flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition-all duration-150",
+                        active
+                          ? "neu-pressed font-semibold text-[var(--neu-accent)]"
+                          : "font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] hover:shadow-[var(--neu-elevation-sm)]"
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
             <div className="p-4 space-y-2.5">
               <Link
                 href="/portal"

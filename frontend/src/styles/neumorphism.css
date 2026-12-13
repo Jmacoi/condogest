@@ -240,6 +240,38 @@
   background: transparent;
 }
 
+/* Profundidad neumórfica en los bordes superior e inferior del menú scrolleable */
+.neu-scroll-well {
+  position: relative;
+  border: none;
+  box-shadow:
+    inset 0 12px 14px -10px var(--neu-shadow-dark),
+    inset 0 -12px 14px -10px var(--neu-shadow-dark),
+    inset 0 2px 4px -2px var(--neu-shadow-dark),
+    inset 0 -2px 4px -2px var(--neu-shadow-light);
+}
+
+.neu-scroll-well::before,
+.neu-scroll-well::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.neu-scroll-well::before {
+  top: 0;
+  background: linear-gradient(to bottom, var(--neu-bg) 0%, transparent 100%);
+}
+
+.neu-scroll-well::after {
+  bottom: 0;
+  background: linear-gradient(to top, var(--neu-bg) 0%, transparent 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .neu-button,
   .neu-input {
