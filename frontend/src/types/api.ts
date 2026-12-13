@@ -773,3 +773,14 @@ export interface VotacionCondominio {
   mis_votos_inmuebles: { inmueble_id: string; inmueble_label: string; opcion: string }[];
   creado_en: string;
 }
+
+export interface MiembroEquipoAdmin {
+  id: string;
+  usuario_id: string;
+  email: string;
+  nombre_completo: string;
+  telefono: string;
+  rol: RolUsuario;
+  creado_en: string;
+  es_usuario_actual: boolean;
+}

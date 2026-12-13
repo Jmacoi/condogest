@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EquipoAdminCard } from "@/components/condominio/equipo-admin-card";
 
 const TIPO_CUENTA_LABELS: Record<TipoCuentaBancaria, string> = {
   pago_movil: "Pago Móvil (Bs.)",
@@ -450,6 +451,9 @@ export default function PlanYSeguridadPage() {
           );
         })}
       </div>
+
+      {/* Equipo Administrativo y Junta de Condominio */}
+      <EquipoAdminCard />
 
       {/* Configuración de Correo (Avisos y Recibos) */}
       <Card>

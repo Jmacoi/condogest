@@ -36,6 +36,9 @@ const ACCION_LABELS: Record<string, string> = {
   editar_inmueble: "Inmueble actualizado",
   eliminar_inmueble: "Inmueble eliminado",
   revocar_acceso_residente: "Acceso de residente revocado",
+  designar_administrador: "Administrador / Junta designado",
+  cambiar_rol_equipo: "Rol administrativo actualizado",
+  revocar_rol_equipo: "Rol administrativo revocado",
   responder_sugerencia: "Sugerencia respondida",
   emitir_avisos: "Avisos de cobro emitidos",
   aplicar_saldo_a_favor: "Saldo a favor aplicado",
@@ -103,6 +106,7 @@ const CAMPO_LABELS: Record<string, string> = {
   origen: "Cuenta de origen",
   destino: "Cuenta de destino",
   usuario: "Usuario",
+  rol: "Rol",
   activo: "Acceso activo",
   plan: "Plan",
   nombre: "Nombre",
@@ -151,6 +155,10 @@ const VALOR_LABELS: Record<string, string> = {
   en_revision: "En revisión",
   por_unidad: "Por unidad",
   por_alicuota: "Ponderado por alícuota (%)",
+  administrador: "Administrador",
+  junta: "Junta de Condominio",
+  propietario: "Propietario",
+  inquilino: "Inquilino",
 };
 
 function formatActionLabel(accion: string): string {

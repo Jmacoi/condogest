@@ -78,6 +78,7 @@ urlpatterns = [
     path("api/reportes/", include("apps.reportes.urls")),
     path("api/", include("apps.core.urls")),
     path("api/", include("apps.condominios.urls")),
+    path("api/", include("apps.condominios.equipo_urls")),
     path("api/", include("apps.finanzas.urls")),
     path("api/", include("apps.finanzas.tesoreria_urls")),
     path("api/", include("apps.finanzas.proveedores_urls")),
