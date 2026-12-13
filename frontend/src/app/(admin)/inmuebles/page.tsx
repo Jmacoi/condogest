@@ -898,9 +898,16 @@ export default function InmueblesPage() {
               <Select
                 id="ed-ocup"
                 value={editForm.estado_ocupacion}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, estado_ocupacion: e.target.value as EstadoOcupacion })
-                }
+                onChange={(e) => {
+                  const nextOcup = e.target.value as EstadoOcupacion;
+                  setEditForm({
+                    ...editForm,
+                    estado_ocupacion: nextOcup,
+                    ...(nextOcup === "sin_inquilino"
+                      ? { propietario_email: "", propietario_nombre: "" }
+                      : {}),
+                  });
+                }}
               >
                 <option value="ocupado">Ocupado (Propietario)</option>
                 <option value="alquilado">Alquilado (Inquilino)</option>
@@ -919,6 +926,25 @@ export default function InmueblesPage() {
               />
             </div>
           </div>
+
+          {editForm.estado_ocupacion === "sin_inquilino" && editingInm?.propietario_email && (
+            <p className="neu-pressed rounded-2xl px-3.5 py-2.5 text-xs text-[var(--neu-warning)]">
+              Al guardar como <strong>Desocupado</strong> se desvinculará a{" "}
+              <strong>{editingInm.propietario_email}</strong> y se revocará automáticamente su acceso al portal de este
+              condominio (salvo que tenga otra unidad o rol administrativo).
+            </p>
+          )}
+
+          {editForm.estado_ocupacion !== "sin_inquilino" &&
+            editingInm?.propietario_email &&
+            editForm.propietario_email.trim().toLowerCase() !== editingInm.propietario_email.toLowerCase() &&
+            editForm.propietario_email.trim() !== "" && (
+              <p className="neu-pressed rounded-2xl px-3.5 py-2.5 text-xs text-[var(--neu-accent)]">
+                Cambio de propietario: se revocará el acceso a <strong>{editingInm.propietario_email}</strong> (si no
+                tiene otras unidades) y se habilitará el acceso a{" "}
+                <strong>{editForm.propietario_email.trim().toLowerCase()}</strong> con correo de bienvenida.
+              </p>
+            )}
 
           <p className="text-xs text-[var(--neu-text-secondary)]">
             El estado <strong>Solvente</strong> / <strong>Moroso</strong> cambia automáticamente al aprobar pagos o cuando la deuda total queda en 0,00.

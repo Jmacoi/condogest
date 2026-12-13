@@ -103,3 +103,64 @@ def test_inmueble_sin_inquilino_moroso_y_cambio_estado():
         HTTP_X_CONDOMINIO_ID=str(condo.id),
     )
     assert r_forb.status_code == 403
+
+
+@pytest.mark.django_db
+def test_cambio_propietario_y_desocupado_revoca_y_otorga_acceso():
+    admin = Usuario.objects.create_user(email="acc_admin@ejemplo.ve", password="ClaveSegura#2026!", email_verificado=True)
+    viejo = Usuario.objects.create_user(email="acc_viejo@ejemplo.ve", password="ClaveSegura#2026!", email_verificado=True)
+    nuevo = Usuario.objects.create_user(email="acc_nuevo@ejemplo.ve", password="ClaveSegura#2026!", email_verificado=True)
+    multi = Usuario.objects.create_user(email="acc_multi@ejemplo.ve", password="ClaveSegura#2026!", email_verificado=True)
+
+    condo = Condominio.objects.create(nombre="Condo Accesos", rif="J-98000001-1", moneda_base=Moneda.USD)
+    MiembroCondominio.objects.create(usuario=admin, condominio=condo, rol=Rol.ADMINISTRADOR, activo=True)
+    MiembroCondominio.objects.create(usuario=viejo, condominio=condo, rol=Rol.PROPIETARIO, activo=True)
+    MiembroCondominio.objects.create(usuario=nuevo, condominio=condo, rol=Rol.PROPIETARIO, activo=False)
+    MiembroCondominio.objects.create(usuario=multi, condominio=condo, rol=Rol.PROPIETARIO, activo=True)
+
+    inm1 = Inmueble.objects.create(condominio=condo, identificador="Apto 1-A", alicuota="25.00000", propietario=viejo)
+    inm_m1 = Inmueble.objects.create(condominio=condo, identificador="Apto 2-A", alicuota="25.00000", propietario=multi)
+    Inmueble.objects.create(condominio=condo, identificador="Apto 2-B", alicuota="25.00000", propietario=multi)
+
+    client = APIClient()
+    hdr = {"HTTP_X_CONDOMINIO_ID": str(condo.id)}
+
+    # 1. Cambiar propietario de Apto 1-A (viejo -> nuevo): revoca viejo y reactiva nuevo
+    client.force_authenticate(user=admin)
+    r_swap = client.patch(
+        f"/api/inmuebles/{inm1.id}/",
+        {"propietario_email": nuevo.email, "propietario_nombre": "Nuevo Dueño"},
+        format="json",
+        **hdr,
+    )
+    assert r_swap.status_code == 200, r_swap.data
+    assert MiembroCondominio.objects.get(usuario=viejo, condominio=condo).activo is False
+    assert MiembroCondominio.objects.get(usuario=nuevo, condominio=condo).activo is True
+
+    # El viejo ya no puede consultar el portal (403) y el nuevo sí (200)
+    client.force_authenticate(user=viejo)
+    assert client.get("/api/residente/resumen/", **hdr).status_code == 403
+    client.force_authenticate(user=nuevo)
+    assert client.get("/api/residente/resumen/", **hdr).status_code == 200
+
+    # 2. Marcar Apto 1-A como desocupado (sin_inquilino) -> desvincula y revoca a nuevo
+    client.force_authenticate(user=admin)
+    r_vac = client.patch(
+        f"/api/inmuebles/{inm1.id}/",
+        {"estado_ocupacion": "sin_inquilino"},
+        format="json",
+        **hdr,
+    )
+    assert r_vac.status_code == 200, r_vac.data
+    assert r_vac.data["propietario_email"] == ""
+    assert MiembroCondominio.objects.get(usuario=nuevo, condominio=condo).activo is False
+
+    # 3. Propietario con DOS unidades: al desocupar solo Apto 2-A conserva su acceso por Apto 2-B
+    r_m = client.patch(
+        f"/api/inmuebles/{inm_m1.id}/",
+        {"estado_ocupacion": "sin_inquilino"},
+        format="json",
+        **hdr,
+    )
+    assert r_m.status_code == 200
+    assert MiembroCondominio.objects.get(usuario=multi, condominio=condo).activo is True

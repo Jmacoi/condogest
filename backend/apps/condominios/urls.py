@@ -250,6 +250,97 @@ class InmuebleCreateSerializer(serializers.Serializer):
         return attrs
 
 
+def _asegurar_acceso_residente(condominio: Condominio, usuario: Usuario, rol: str = Rol.PROPIETARIO) -> MiembroCondominio:
+    """Crea o reactiva la membresía de un residente en el condominio."""
+    membresia, created = MiembroCondominio.objects.get_or_create(
+        usuario=usuario,
+        condominio=condominio,
+        defaults={"rol": rol, "activo": True},
+    )
+    if not created and not membresia.activo:
+        membresia.activo = True
+        membresia.save(update_fields=["activo", "actualizado_en"])
+    return membresia
+
+
+def _revocar_acceso_si_sin_unidades(condominio: Condominio, usuario: Usuario | None, actor: Usuario) -> bool:
+    """Desactiva MiembroCondominio de un residente saliente si ya no tiene unidades en este condominio
+    y no posee rol administrativo/junta. Preserva el historial contable intacto.
+    """
+    if usuario is None:
+        return False
+    tiene_otra_unidad = (
+        Inmueble.objects.filter(condominio=condominio)
+        .filter(Q(propietario=usuario) | Q(inquilino=usuario))
+        .exists()
+    )
+    if tiene_otra_unidad:
+        return False
+
+    membresia = MiembroCondominio.objects.filter(
+        usuario=usuario, condominio=condominio, activo=True
+    ).first()
+    if membresia is None or membresia.rol in ADMIN_ROLES:
+        return False
+
+    membresia.activo = False
+    membresia.save(update_fields=["activo", "actualizado_en"])
+    SolicitudAccesoResidente.objects.filter(
+        condominio=condominio,
+        usuario=usuario,
+        estado=SolicitudAccesoResidente.Estado.PENDIENTE,
+    ).update(
+        estado=SolicitudAccesoResidente.Estado.RECHAZADA,
+        motivo_rechazo="Desvinculado por cambio de ocupación/propietario del inmueble.",
+        revisado_por=actor,
+        revisado_en=timezone.now(),
+    )
+    registrar_auditoria(
+        usuario=actor,
+        instancia=membresia,
+        accion="revocar_acceso_residente",
+        antes={"activo": True, "usuario": usuario.email},
+        despues={"activo": False, "usuario": usuario.email},
+        condominio_id=condominio.id,
+    )
+    return True
+
+
+def _notificar_nuevo_propietario(condominio: Condominio, inmueble: Inmueble, usuario: Usuario) -> None:
+    if not usuario.email:
+        return
+    try:
+        portal_base = _portal_url().rstrip("/")
+        origin = portal_base[: -len("/portal")] if portal_base.endswith("/portal") else portal_base
+        if not usuario.has_usable_password() and condominio.codigo_invitacion:
+            enlace = f"{origin}/unirse?codigo={condominio.codigo_invitacion}"
+            instruccion = (
+                "Para crear tu contraseña y activar tu acceso al Portal Residente, ingresa en el siguiente enlace "
+                f"y selecciona tu unidad ({inmueble}):\n{enlace}"
+            )
+            btn_label = "Activar mi cuenta de residente"
+        else:
+            enlace = f"{origin}/login"
+            instruccion = f"Ya puedes ingresar con tu cuenta al Portal Residente para consultar tu unidad ({inmueble}):\n{enlace}"
+            btn_label = "Ir al Portal Residente"
+
+        nombre = usuario.nombre_completo or usuario.email
+        asunto = f"[{condominio.nombre}] Acceso habilitado para {inmueble}"
+        texto = f"Hola {nombre},\n\nLa administración de {condominio.nombre} te asignó la unidad {inmueble}.\n\n{instruccion}\n"
+        html = _wrap_html(
+            condominio.nombre,
+            f"Bienvenido a {condominio.nombre}",
+            f"<p>Hola <strong>{escape(nombre)}</strong>,</p>"
+            f"<p>La administración te ha asignado la unidad <strong>{escape(str(inmueble))}</strong>.</p>"
+            f"<p style='margin-top:16px;'><a href='{escape(enlace)}' style='display:inline-block;"
+            "background:#065f46;color:#ffffff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:bold;'>"
+            f"{btn_label}</a></p>",
+        )
+        enviar_correo_condominio(condominio, [usuario.email], asunto, texto, html)
+    except Exception:
+        logger.exception("No se pudo enviar correo de bienvenida al nuevo propietario %s", usuario.email)
+
+
 class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = InmuebleSerializer
     permission_classes = [IsCondominioMember]
@@ -332,9 +423,7 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                     if created:
                         prop.set_unusable_password()
                         prop.save(update_fields=["password"])
-                    MiembroCondominio.objects.get_or_create(
-                        usuario=prop, condominio=request.condominio, defaults={"rol": Rol.PROPIETARIO}
-                    )
+                    _asegurar_acceso_residente(request.condominio, prop, Rol.PROPIETARIO)
                 inmueble = Inmueble.objects.create(
                     condominio=request.condominio,
                     torre_o_zona=torre,
@@ -369,17 +458,23 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
 
         antes = {
             "estado_ocupacion": inmueble.estado_ocupacion,
+            "propietario": inmueble.propietario.email if inmueble.propietario_id else "",
             "deuda_inicial_base": str(inmueble.deuda_inicial_base),
             "moroso_manual": inmueble.moroso_manual,
         }
+        old_propietario = inmueble.propietario
+        old_inquilino = inmueble.inquilino
+        nuevo_propietario_asignado = None
+
         with transaction.atomic():
             if "estado_ocupacion" in data:
                 inmueble.estado_ocupacion = data["estado_ocupacion"]
-                if data["estado_ocupacion"] == Inmueble.EstadoOcupacion.SIN_INQUILINO and not (
-                    data.get("propietario_email") or ""
-                ).strip():
-                    if "propietario_email" in data:
+                if data["estado_ocupacion"] == Inmueble.EstadoOcupacion.SIN_INQUILINO:
+                    inmueble.inquilino = None
+                    if not (data.get("propietario_email") or "").strip():
                         inmueble.propietario = None
+                elif data["estado_ocupacion"] == Inmueble.EstadoOcupacion.OCUPADO:
+                    inmueble.inquilino = None
             if "propietario_email" in data:
                 email = (data["propietario_email"] or "").strip().lower()
                 nombre = (data.get("propietario_nombre") or "").strip()
@@ -393,9 +488,9 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                     elif nombre and not prop.nombre_completo:
                         prop.nombre_completo = nombre
                         prop.save(update_fields=["nombre_completo"])
-                    MiembroCondominio.objects.get_or_create(
-                        usuario=prop, condominio=request.condominio, defaults={"rol": Rol.PROPIETARIO}
-                    )
+                    _asegurar_acceso_residente(request.condominio, prop, Rol.PROPIETARIO)
+                    if not old_propietario or old_propietario.id != prop.id:
+                        nuevo_propietario_asignado = prop
                     inmueble.propietario = prop
                 elif inmueble.estado_ocupacion == Inmueble.EstadoOcupacion.SIN_INQUILINO:
                     inmueble.propietario = None
@@ -427,6 +522,13 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                     {"detail": "Ya existe otro inmueble con esa torre/zona e identificador en este condominio."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+            # Revocar acceso de residentes salientes si ya no poseen otras unidades en este condominio
+            usuarios_actuales = {inmueble.propietario_id, inmueble.inquilino_id}
+            for saliente in (old_propietario, old_inquilino):
+                if saliente is not None and saliente.id not in usuarios_actuales:
+                    _revocar_acceso_si_sin_unidades(request.condominio, saliente, request.user)
+
             registrar_auditoria(
                 request.user,
                 inmueble,
@@ -434,11 +536,16 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 antes,
                 {
                     "estado_ocupacion": inmueble.estado_ocupacion,
+                    "propietario": inmueble.propietario.email if inmueble.propietario_id else "",
                     "deuda_inicial_base": str(inmueble.deuda_inicial_base),
                     "moroso_manual": inmueble.moroso_manual,
                 },
                 condominio_id=request.condominio.id,
             )
+
+        if nuevo_propietario_asignado is not None:
+            _notificar_nuevo_propietario(request.condominio, inmueble, nuevo_propietario_asignado)
+
         return Response(InmuebleSerializer(inmueble).data, status=status.HTTP_200_OK)
 
     def destroy(self, request, pk=None):
