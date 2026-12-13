@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from apps.condominios.models import Inmueble
 from apps.core.audit import registrar_auditoria
-from apps.core.uploads import validar_y_guardar_archivo
+from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.finanzas.models import Proveedor
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
@@ -38,6 +38,7 @@ class TicketMantenimientoSerializer(serializers.ModelSerializer):
     reportado_por_nombre = serializers.SerializerMethodField()
     inmueble_label = serializers.SerializerMethodField()
     proveedor_nombre = serializers.SerializerMethodField()
+    foto_url = serializers.SerializerMethodField()
 
     class Meta:
         model = TicketMantenimiento
@@ -70,6 +71,9 @@ class TicketMantenimientoSerializer(serializers.ModelSerializer):
 
     def get_proveedor_nombre(self, obj) -> str | None:
         return obj.proveedor.nombre if obj.proveedor_id else None
+
+    def get_foto_url(self, obj) -> str | None:
+        return refrescar_url_archivo(obj.foto_url)
 
 
 class TicketCreateSerializer(serializers.Serializer):
@@ -213,6 +217,7 @@ class TicketDetailView(APIView):
 class DocumentoCondominioSerializer(serializers.ModelSerializer):
     publicado_por_nombre = serializers.SerializerMethodField()
     categoria_label = serializers.SerializerMethodField()
+    archivo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = DocumentoCondominio
@@ -233,6 +238,9 @@ class DocumentoCondominioSerializer(serializers.ModelSerializer):
 
     def get_categoria_label(self, obj) -> str:
         return obj.get_categoria_display()
+
+    def get_archivo_url(self, obj) -> str:
+        return refrescar_url_archivo(obj.archivo_url) or obj.archivo_url
 
 
 class DocumentoCreateSerializer(serializers.Serializer):

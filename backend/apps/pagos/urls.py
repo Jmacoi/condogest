@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 
 from apps.condominios.models import Inmueble
 from apps.core.money import ServicioError
-from apps.core.uploads import validar_y_guardar_archivo
+from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
@@ -40,6 +40,7 @@ class PagoSerializer(serializers.ModelSerializer):
     usuario_reporta_nombre = serializers.CharField(source="usuario_reporta.nombre_completo", read_only=True)
     usuario_reporta_email = serializers.EmailField(source="usuario_reporta.email", read_only=True)
     validado_por_email = serializers.SerializerMethodField()
+    comprobante_img_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Pago
@@ -66,6 +67,9 @@ class PagoSerializer(serializers.ModelSerializer):
 
     def get_validado_por_email(self, obj) -> str | None:
         return obj.validado_por.email if obj.validado_por_id else None
+
+    def get_comprobante_img_url(self, obj) -> str | None:
+        return refrescar_url_archivo(obj.comprobante_img_url)
 
 
 class PagoCreateSerializer(serializers.Serializer):

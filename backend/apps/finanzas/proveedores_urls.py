@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from apps.condominios.models import CuentaBancariaCondominio
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError, q2
-from apps.core.uploads import validar_y_guardar_archivo
+from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
@@ -179,6 +179,7 @@ class FacturaProveedorSerializer(serializers.ModelSerializer):
     proveedor_categoria = serializers.SerializerMethodField()
     dias_para_vencer = serializers.SerializerMethodField()
     registrado_por_nombre = serializers.SerializerMethodField()
+    archivo_factura_url = serializers.SerializerMethodField()
 
     class Meta:
         model = FacturaProveedor
@@ -222,6 +223,9 @@ class FacturaProveedorSerializer(serializers.ModelSerializer):
         if not obj.registrado_por_id:
             return ""
         return obj.registrado_por.nombre_completo or obj.registrado_por.email
+
+    def get_archivo_factura_url(self, obj) -> str | None:
+        return refrescar_url_archivo(obj.archivo_factura_url)
 
 
 class FacturaProveedorCreateSerializer(serializers.Serializer):

@@ -107,3 +107,17 @@ def test_tickets_mantenimiento_y_documentos_oficiales():
     assert client.get("/api/documentos/", **hdr_b).data == []
     assert client.patch(f"/api/tickets/{tk_id}/", {"estado": "cerrado"}, format="json", **hdr_b).status_code == 404
     assert client.delete(f"/api/documentos/{doc_id}/", **hdr_b).status_code == 404
+
+
+def test_refrescar_url_r2_expirada():
+    from unittest.mock import patch
+    from apps.core.uploads import refrescar_url_archivo
+
+    expired = (
+        "https://5652aafd42888ee82d0ab063df5400b0.r2.cloudflarestorage.com/condogest/"
+        "comprobantes/abc123.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=oldsig&X-Amz-Expires=3600"
+    )
+    with patch("apps.core.uploads.default_storage.url", return_value="https://r2.example/comprobantes/abc123.jpg?X-Amz-Signature=newsig") as mock_url:
+        fresh = refrescar_url_archivo(expired)
+    mock_url.assert_called_once_with("comprobantes/abc123.jpg")
+    assert "newsig" in fresh

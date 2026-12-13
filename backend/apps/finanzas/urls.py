@@ -20,7 +20,7 @@ from rest_framework.views import APIView
 from apps.condominios.models import CuentaBancariaCondominio, GrupoInmueble, Inmueble
 from apps.core.models import ConfiguracionCorreo, HistorialNotificacion, PoliticaCobranza
 from apps.core.money import ServicioError, q2
-from apps.core.uploads import validar_y_guardar_archivo
+from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.core.notificaciones import (
     ejecutar_cobranza_condominio,
     enviar_correo_prueba,
@@ -226,6 +226,7 @@ class EmitirPeriodoView(APIView):
 class GastoSerializer(serializers.ModelSerializer):
     inmueble_label = serializers.SerializerMethodField()
     grupo_objetivo_label = serializers.SerializerMethodField()
+    archivo_factura_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Gasto
@@ -251,6 +252,9 @@ class GastoSerializer(serializers.ModelSerializer):
 
     def get_grupo_objetivo_label(self, obj) -> str | None:
         return obj.grupo_objetivo.ruta_completa if obj.grupo_objetivo_id else None
+
+    def get_archivo_factura_url(self, obj) -> str | None:
+        return refrescar_url_archivo(obj.archivo_factura_url)
 
 
 class GastoCreateSerializer(serializers.Serializer):
