@@ -631,14 +631,37 @@ class CambiarPasswordView(APIView):
 
         user.set_password(v["password_nueva"])
         user.save(update_fields=["password"])
+        # Revocar todos los refresh tokens activos al cambiar contraseña
+        try:
+            from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+            for tok in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=tok)
+        except Exception:
+            pass
         return Response(
             {"detail": "Contraseña actualizada correctamente."},
             status=status.HTTP_200_OK,
         )
 
 
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_refresh = (request.data.get("refresh") or "").strip()
+        if raw_refresh:
+            try:
+                RefreshToken(raw_refresh).blacklist()
+            except Exception:
+                # Si el token ya expiró o estaba revocado, el cierre de sesión sigue siendo exitoso
+                pass
+        return Response({"detail": "Sesión cerrada correctamente."}, status=status.HTTP_200_OK)
+
+
 urlpatterns = [
     path("me/", MeView.as_view(), name="auth-me"),
+    path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("registro/", RegistroView.as_view(), name="auth-registro"),
     path("verificar-correo/", VerificarCorreoView.as_view(), name="auth-verificar-correo"),
     path("reenviar-verificacion/", ReenviarVerificacionView.as_view(), name="auth-reenviar-verificacion"),

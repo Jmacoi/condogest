@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from apps.condominios.models import CuentaBancariaCondominio
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError, q2
+from apps.core.pagination import paginar_queryset
 from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
@@ -256,7 +257,7 @@ class FacturaProveedorListCreateView(APIView):
         proveedor_id = (request.query_params.get("proveedor") or "").strip()
         if proveedor_id:
             qs = qs.filter(proveedor_id=proveedor_id)
-        return Response(FacturaProveedorSerializer(qs[:150], many=True).data)
+        return paginar_queryset(request, qs, FacturaProveedorSerializer, default_limit=150)
 
     def post(self, request):
         if request.rol not in WRITE_ADMIN_ROLES:

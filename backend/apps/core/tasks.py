@@ -18,7 +18,16 @@ from .notificaciones import (
 logger = logging.getLogger(__name__)
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=30, max_retries=3)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=30,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=120,
+    time_limit=180,
+    acks_late=True,
+)
 def notificar_avisos_periodo_task(self, periodo_id: str) -> dict:
     avisos = list(
         AvisoCobro.objects.filter(periodo_id=periodo_id)
@@ -50,7 +59,16 @@ def notificar_avisos_periodo_task(self, periodo_id: str) -> dict:
     return {"periodo_id": str(periodo_id), "enviados": enviados, "errores": errores}
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=30, max_retries=3)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=30,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=60,
+    time_limit=90,
+    acks_late=True,
+)
 def notificar_pago_aprobado_task(self, pago_id: str) -> dict:
     pago = (
         Pago.objects.select_related("condominio", "inmueble__propietario", "inmueble__inquilino", "usuario_reporta")
@@ -61,7 +79,16 @@ def notificar_pago_aprobado_task(self, pago_id: str) -> dict:
     return {"pago_id": str(pago_id), "enviados": enviados}
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=30, max_retries=3)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=30,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=60,
+    time_limit=90,
+    acks_late=True,
+)
 def notificar_pago_rechazado_task(self, pago_id: str) -> dict:
     pago = Pago.objects.select_related(
         "condominio", "inmueble__propietario", "inmueble__inquilino", "usuario_reporta"
@@ -70,7 +97,16 @@ def notificar_pago_rechazado_task(self, pago_id: str) -> dict:
     return {"pago_id": str(pago_id), "enviados": enviados}
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=60, max_retries=3)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=60,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=180,
+    time_limit=240,
+    acks_late=True,
+)
 def notificar_morosos_diario_task(self) -> dict:
     resumen = {"condominios": 0, "enviados": 0, "omitidos_antispam": 0, "errores": 0}
     for condo in Condominio.objects.filter(activo=True):

@@ -12,8 +12,19 @@ from apps.usuarios.models import MiembroCondominio, Rol, Usuario
 
 from .models import Inmueble
 
-COLUMNAS = ["torre_o_zona", "identificador", "alicuota", "propietario_email", "propietario_nombre", "saldo_a_favor_inicial"]
+COLUMNAS = [
+    "torre_o_zona",
+    "identificador",
+    "alicuota",
+    "propietario_email",
+    "propietario_nombre",
+    "saldo_a_favor_inicial",
+    "deuda_inicial_base",
+    "telefono",
+]
 REQUERIDAS = ["identificador", "alicuota", "propietario_email"]
+MAX_FILAS_IMPORTACION = 1000
+MAX_EXCEL_BYTES = 5 * 1024 * 1024  # 5 MB
 
 
 class ImportacionError(Exception):
@@ -33,11 +44,20 @@ def _decimal(valor, decimales):
 
 
 def _leer(archivo):
+    if getattr(archivo, "size", 0) > MAX_EXCEL_BYTES:
+        raise ImportacionError(["El archivo Excel supera el tamaño máximo permitido (5 MB)."])
     try:
         wb = load_workbook(archivo, data_only=True, read_only=True)
     except Exception:
         raise ImportacionError(["El archivo no es un .xlsx válido."])
-    filas = list(wb.active.iter_rows(values_only=True))
+    filas = []
+    for idx, row in enumerate(wb.active.iter_rows(values_only=True)):
+        if idx > MAX_FILAS_IMPORTACION:
+            wb.close()
+            raise ImportacionError(
+                [f"El archivo supera el máximo permitido de {MAX_FILAS_IMPORTACION} filas por importación."]
+            )
+        filas.append(row)
     wb.close()
     if not filas:
         raise ImportacionError(["El archivo está vacío."])
@@ -79,6 +99,12 @@ def _validar(condominio, cabecera, filas):
             if saldo is None or saldo < 0:
                 err("saldo_a_favor_inicial inválido (número >= 0 con máximo 2 decimales).")
                 saldo = Decimal("0")
+        deuda_ini = Decimal("0")
+        if datos.get("deuda_inicial_base") not in (None, ""):
+            deuda_ini = _decimal(datos["deuda_inicial_base"], 2)
+            if deuda_ini is None or deuda_ini < 0:
+                err("deuda_inicial_base inválida (número >= 0 con máximo 2 decimales).")
+                deuda_ini = Decimal("0")
         clave = (torre, ident)
         if ident and (clave in existentes or clave in vistos):
             err(f"inmueble duplicado ({torre} {ident}).".replace("( ", "("))
@@ -91,7 +117,9 @@ def _validar(condominio, cabecera, filas):
             alicuota=alicuota,
             email=email,
             nombre=str(datos.get("propietario_nombre") or "").strip(),
+            telefono=str(datos.get("telefono") or "").strip()[:30],
             saldo=saldo,
+            deuda_ini=deuda_ini,
             tipo_unidad=(
                 str(datos.get("tipo_unidad") or "").strip().lower()
                 if str(datos.get("tipo_unidad") or "").strip().lower() in dict(Inmueble.TipoUnidad.choices)
@@ -120,18 +148,32 @@ def importar_inmuebles(condominio, archivo, usuario):
         for r in registros:
             propietario = Usuario.objects.filter(email__iexact=r["email"]).first()
             if propietario is None:
-                propietario = Usuario(email=r["email"], nombre_completo=r["nombre"])
+                propietario = Usuario(
+                    email=r["email"],
+                    nombre_completo=r["nombre"],
+                    telefono=r["telefono"],
+                )
                 propietario.set_unusable_password()
                 propietario.save()
+            elif r["telefono"] and not propietario.telefono:
+                propietario.telefono = r["telefono"]
+                propietario.save(update_fields=["telefono"])
             MiembroCondominio.objects.get_or_create(
                 usuario=propietario,
                 condominio=condominio,
                 defaults={"rol": Rol.PROPIETARIO, "activo": True},
             )
             inmueble = Inmueble.objects.create(
-                condominio=condominio, torre_o_zona=r["torre"], identificador=r["ident"],
-                tipo_unidad=r["tipo_unidad"], piso_o_nivel=r["piso_o_nivel"],
-                alicuota=r["alicuota"], propietario=propietario, saldo_a_favor_base=r["saldo"],
+                condominio=condominio,
+                torre_o_zona=r["torre"],
+                identificador=r["ident"],
+                tipo_unidad=r["tipo_unidad"],
+                piso_o_nivel=r["piso_o_nivel"],
+                alicuota=r["alicuota"],
+                propietario=propietario,
+                saldo_a_favor_base=r["saldo"],
+                deuda_inicial_base=r["deuda_ini"],
+                moroso_manual=r["deuda_ini"] > Decimal("0"),
             )
             registrar_auditoria(usuario, inmueble, "importar_excel", None,
                                 {"identificador": r["ident"], "alicuota": r["alicuota"], "saldo": r["saldo"]})

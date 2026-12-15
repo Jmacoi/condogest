@@ -92,6 +92,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    const refresh = tokenStorage.getRefresh();
+    if (refresh) {
+      api.post("/auth/logout/", { refresh }).catch(() => {});
+    }
     tokenStorage.clear();
     setUser(null);
     setActiveCondoIdState(null);

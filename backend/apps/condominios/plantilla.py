@@ -26,7 +26,9 @@ COMENTARIOS = {
     "alicuota": "Obligatorio. Número mayor a 0 y <= 100 (máx. 5 decimales). Ej: 2.50000.",
     "propietario_email": "Obligatorio. Correo válido del propietario. Si no existe, se crea automáticamente.",
     "propietario_nombre": "Opcional. Nombre y apellido del propietario.",
+    "telefono": "Opcional. Teléfono WhatsApp del propietario. Ej: 04141234567.",
     "saldo_a_favor_inicial": "Opcional. Saldo a favor en moneda base (>= 0, máx. 2 decimales). Ej: 0.00.",
+    "deuda_inicial_base": "Opcional. Deuda histórica previa en moneda base (>= 0, máx. 2 decimales). Ej: 0.00.",
 }
 
 
@@ -40,7 +42,7 @@ def generar_plantilla_inmuebles_xlsx(condominio) -> bytes:
     ws.append(COLUMNAS)
     ws.row_dimensions[1].height = 26
 
-    anchos = [18, 20, 14, 30, 28, 22]
+    anchos = [18, 20, 14, 30, 28, 22, 22, 18]
     for idx, col_name in enumerate(COLUMNAS, start=1):
         cell = ws.cell(row=1, column=idx)
         cell.font = Font(bold=True, color="FFFFFF", size=11)
@@ -49,12 +51,13 @@ def generar_plantilla_inmuebles_xlsx(condominio) -> bytes:
         cell.border = THIN_BORDER
         if col_name in COMENTARIOS:
             cell.comment = Comment(COMENTARIOS[col_name], "CondoGest")
-        ws.column_dimensions[chr(64 + idx)].width = anchos[idx - 1]
+        ws.column_dimensions[chr(64 + idx)].width = anchos[idx - 1] if idx - 1 < len(anchos) else 20
 
     # Formatos pre-aplicados en filas de entrada (2..200)
     for r in range(2, 201):
         ws[f"C{r}"].number_format = "0.00000"
         ws[f"F{r}"].number_format = "#,##0.00"
+        ws[f"G{r}"].number_format = "#,##0.00"
 
     # Validaciones nativas de Excel
     dv_alicuota = DataValidation(
@@ -77,13 +80,13 @@ def generar_plantilla_inmuebles_xlsx(condominio) -> bytes:
         formula1="0",
         allow_blank=True,
     )
-    dv_saldo.errorTitle = "Saldo inválido"
-    dv_saldo.error = "El saldo a favor inicial debe ser mayor o igual a 0."
+    dv_saldo.errorTitle = "Monto inválido"
+    dv_saldo.error = "El valor debe ser mayor o igual a 0."
     ws.add_data_validation(dv_saldo)
-    dv_saldo.add("F2:F200")
+    dv_saldo.add("F2:G200")
 
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = "A1:F200"
+    ws.auto_filter.ref = "A1:H200"
 
     # Hoja 2: Instrucciones
     ws_info = wb.create_sheet(title="Instrucciones")

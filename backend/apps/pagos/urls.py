@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 
 from apps.condominios.models import Inmueble
 from apps.core.money import ServicioError
+from apps.core.pagination import paginar_queryset
 from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
@@ -115,7 +116,7 @@ class PagoListCreateView(APIView):
         estado = request.query_params.get("estado")
         if estado:
             qs = qs.filter(estado=estado)
-        return Response(PagoSerializer(qs, many=True).data)
+        return paginar_queryset(request, qs, PagoSerializer)
 
     def post(self, request):
         ser = PagoCreateSerializer(data=request.data)

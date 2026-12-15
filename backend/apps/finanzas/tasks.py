@@ -13,12 +13,30 @@ def descargar_tasas_bcv():
     return consultar_fuente_primaria()
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=60, max_retries=5)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=60,
+    retry_jitter=True,
+    max_retries=5,
+    soft_time_limit=60,
+    time_limit=90,
+    acks_late=True,
+)
 def actualizar_tasas_bcv(self, fecha=None):
     return sincronizar_tasas_bcv(fecha=fecha, respetar_cooldown=False)
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=60, max_retries=3)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=60,
+    retry_jitter=True,
+    max_retries=3,
+    soft_time_limit=180,
+    time_limit=240,
+    acks_late=True,
+)
 def aplicar_mora_mensual_task(self):
     """Aplica recargos mensuales por mora en todos los condominios activos con tasa configurada."""
     from apps.condominios.models import Condominio

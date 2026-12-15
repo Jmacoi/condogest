@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 from apps.condominios.models import CuentaBancariaCondominio, GrupoInmueble, Inmueble
 from apps.core.models import ConfiguracionCorreo, HistorialNotificacion, PoliticaCobranza
 from apps.core.money import ServicioError, q2
+from apps.core.pagination import paginar_queryset
 from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.core.notificaciones import (
     ejecutar_cobranza_condominio,
@@ -464,7 +465,7 @@ class AvisoListView(APIView):
         inmueble_id = request.query_params.get("inmueble")
         if inmueble_id:
             qs = qs.filter(inmueble_id=inmueble_id)
-        return Response(AvisoCobroSerializer(qs, many=True).data)
+        return paginar_queryset(request, qs, AvisoCobroSerializer)
 
 
 # ----------------------------------------------------------- Dashboard -----
@@ -831,6 +832,61 @@ class NotificarMorososView(APIView):
         return Response(resumen, status=status.HTTP_200_OK)
 
 
+class ReintentarCorreosFallidosView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request):
+        from apps.core.notificaciones import notificar_aviso_emitido
+
+        desde = timezone.now() - timedelta(days=30)
+        fallidos = list(
+            HistorialNotificacion.objects.filter(
+                condominio=request.condominio,
+                estado=HistorialNotificacion.Estado.FALLIDO,
+                creado_en__gte=desde,
+            )
+            .select_related("inmueble", "aviso_cobro__condominio", "aviso_cobro__periodo", "aviso_cobro__inmueble__propietario", "aviso_cobro__inmueble__inquilino")
+            .order_by("-creado_en")[:100]
+        )
+        if not fallidos:
+            return Response({"reintentados": 0, "enviados": 0, "errores": 0})
+
+        morosos_ids: set[str] = set()
+        avisos_reintentados: set[str] = set()
+        enviados = 0
+        errores = 0
+        reintentados = 0
+
+        for h in fallidos:
+            if h.tipo == HistorialNotificacion.Tipo.MOROSIDAD and h.inmueble_id:
+                morosos_ids.add(str(h.inmueble_id))
+            elif h.tipo == HistorialNotificacion.Tipo.AVISO_EMITIDO and h.aviso_cobro_id:
+                aid = str(h.aviso_cobro_id)
+                if aid in avisos_reintentados:
+                    continue
+                avisos_reintentados.add(aid)
+                reintentados += 1
+                try:
+                    enviados += notificar_aviso_emitido(h.aviso_cobro, forzar=True)
+                except Exception:
+                    errores += 1
+
+        if morosos_ids:
+            res_m = ejecutar_cobranza_condominio(
+                request.condominio,
+                inmueble_ids=list(morosos_ids),
+                forzar=True,
+            )
+            reintentados += len(morosos_ids)
+            enviados += int(res_m.get("enviados", 0))
+            errores += int(res_m.get("errores", 0))
+
+        return Response(
+            {"reintentados": reintentados, "enviados": enviados, "errores": errores},
+            status=status.HTTP_200_OK,
+        )
+
+
 class AplicarMoraView(APIView):
     permission_classes = [IsAdminWrite]
 
@@ -938,6 +994,7 @@ urlpatterns = [
     path("morosidad/politica/", PoliticaCobranzaView.as_view(), name="morosidad-politica"),
     path("morosidad/historial/", HistorialNotificacionView.as_view(), name="morosidad-historial"),
     path("morosidad/notificar/", NotificarMorososView.as_view(), name="morosidad-notificar"),
+    path("morosidad/reintentar-fallidos/", ReintentarCorreosFallidosView.as_view(), name="morosidad-reintentar-fallidos"),
     path("morosidad/aplicar-mora/", AplicarMoraView.as_view(), name="morosidad-aplicar-mora"),
     path("residente/resumen/", ResidenteResumenView.as_view(), name="residente-resumen"),
 ]

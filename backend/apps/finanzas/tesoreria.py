@@ -78,19 +78,58 @@ def calcular_saldo_fondo_reserva(condominio: Condominio) -> dict[str, Decimal]:
 
 
 def obtener_resumen_tesoreria(condominio: Condominio) -> dict:
+    """Resumen consolidado de tesorería en 1 sola consulta agregada (sin N+1 por cuenta)."""
     cuentas = list(
         CuentaBancariaCondominio.objects.filter(condominio=condominio).order_by("-activa", "banco_o_plataforma")
     )
+    agregados = (
+        MovimientoCuenta.objects.filter(
+            condominio=condominio,
+            estado=MovimientoCuenta.Estado.ACTIVO,
+        )
+        .values("cuenta_id", "tipo")
+        .annotate(
+            base=Sum("monto_equivalente_base"),
+            orig=Sum("monto_original"),
+        )
+    )
+    totales_por_cuenta: dict = {}
+    for row in agregados:
+        bucket = totales_por_cuenta.setdefault(
+            row["cuenta_id"],
+            {
+                "in_base": Decimal("0.00"),
+                "out_base": Decimal("0.00"),
+                "in_orig": Decimal("0.00"),
+                "out_orig": Decimal("0.00"),
+            },
+        )
+        base_val = q2(row["base"] or Decimal("0.00"))
+        orig_val = q2(row["orig"] or Decimal("0.00"))
+        if row["tipo"] in TIPOS_ENTRADA:
+            bucket["in_base"] = q2(bucket["in_base"] + base_val)
+            bucket["in_orig"] = q2(bucket["in_orig"] + orig_val)
+        elif row["tipo"] in TIPOS_SALIDA:
+            bucket["out_base"] = q2(bucket["out_base"] + base_val)
+            bucket["out_orig"] = q2(bucket["out_orig"] + orig_val)
+
     cuentas_data = []
     total_cuentas_base = Decimal("0.00")
     total_ingresos_base = Decimal("0.00")
     total_egresos_base = Decimal("0.00")
 
     for cta in cuentas:
-        calc = calcular_saldo_cuenta(cta)
-        total_cuentas_base = q2(total_cuentas_base + calc["saldo_base"])
-        total_ingresos_base = q2(total_ingresos_base + calc["ingresos_base"])
-        total_egresos_base = q2(total_egresos_base + calc["egresos_base"])
+        b = totales_por_cuenta.get(cta.id)
+        in_base = b["in_base"] if b else Decimal("0.00")
+        out_base = b["out_base"] if b else Decimal("0.00")
+        in_orig = b["in_orig"] if b else Decimal("0.00")
+        out_orig = b["out_orig"] if b else Decimal("0.00")
+        saldo_base = q2(in_base - out_base)
+        saldo_orig = q2(in_orig - out_orig)
+
+        total_cuentas_base = q2(total_cuentas_base + saldo_base)
+        total_ingresos_base = q2(total_ingresos_base + in_base)
+        total_egresos_base = q2(total_egresos_base + out_base)
         cuentas_data.append(
             {
                 "id": str(cta.id),
@@ -100,10 +139,10 @@ def obtener_resumen_tesoreria(condominio: Condominio) -> dict:
                 "moneda_cuenta": moneda_de_cuenta(cta),
                 "titular": cta.titular,
                 "activa": cta.activa,
-                "saldo_base": f"{calc['saldo_base']:.2f}",
-                "saldo_original": f"{calc['saldo_original']:.2f}",
-                "ingresos_base": f"{calc['ingresos_base']:.2f}",
-                "egresos_base": f"{calc['egresos_base']:.2f}",
+                "saldo_base": f"{saldo_base:.2f}",
+                "saldo_original": f"{saldo_orig:.2f}",
+                "ingresos_base": f"{in_base:.2f}",
+                "egresos_base": f"{out_base:.2f}",
             }
         )
 

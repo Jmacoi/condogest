@@ -1,8 +1,14 @@
 from datetime import date
 from decimal import Decimal
+import importlib.util
 from io import BytesIO
 
 import pytest
+
+requires_weasyprint = pytest.mark.skipif(
+    importlib.util.find_spec("weasyprint") is None,
+    reason="weasyprint no instalado en este entorno local",
+)
 from django.core.files.uploadedfile import SimpleUploadedFile
 from openpyxl import Workbook, load_workbook
 from rest_framework.test import APIClient
@@ -40,6 +46,7 @@ def assert_pdf(r):
 
 
 # ----------------------------------------------------------------- PDF ------
+@requires_weasyprint
 def test_aviso_pdf(admin, condo, emitido):
     r = api(admin, condo).get(f"/api/reportes/avisos/{emitido[0].id}/pdf/")
     assert_pdf(r)
@@ -53,6 +60,7 @@ def test_aviso_contiene_desglose_y_equivalentes(emitido, condo):
     assert [c for c, _ in ctx["detalles"]] == ["Gasto", "Fondo de reserva"]
 
 
+@requires_weasyprint
 def test_recibo_solo_para_pagos_aprobados(admin, vecino, condo, emitido, inmuebles):
     pago = pagos.reportar_pago(inmuebles[0], vecino, date(2026, 1, 1), "zelle", "USD", "150.00")
     c = api(admin, condo)
@@ -63,6 +71,7 @@ def test_recibo_solo_para_pagos_aprobados(admin, vecino, condo, emitido, inmuebl
     assert ctx["excedente"] == "40,00" and ctx["aplicaciones"][0][2] == "110,00"
 
 
+@requires_weasyprint
 def test_solvencia_rechazada_con_deuda_y_emitida_sin_deuda(admin, vecino, condo, emitido, inmuebles):
     c = api(admin, condo)
     url = f"/api/reportes/inmuebles/{inmuebles[0].id}/solvencia/"
@@ -73,6 +82,7 @@ def test_solvencia_rechazada_con_deuda_y_emitida_sin_deuda(admin, vecino, condo,
 
 
 # ------------------------------------------------------------ seguridad -----
+@requires_weasyprint
 def test_residente_solo_ve_su_inmueble_y_no_exporta(admin, condo, emitido, inmuebles):
     otro = Usuario.objects.create_user("otro@x.com", "x")
     MiembroCondominio.objects.create(usuario=otro, condominio=condo, rol=Rol.PROPIETARIO)

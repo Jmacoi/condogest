@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.condominios.models import CuentaBancariaCondominio
 from apps.core.money import ServicioError
+from apps.core.pagination import paginar_queryset
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
@@ -172,7 +173,7 @@ class TesoreriaMovimientosView(APIView):
                 qs = qs.filter(fecha__lte=date.fromisoformat(hasta))
             except ValueError:
                 pass
-        return Response(MovimientoCuentaSerializer(qs[:150], many=True).data)
+        return paginar_queryset(request, qs, MovimientoCuentaSerializer, default_limit=150)
 
     def post(self, request):
         if request.rol not in WRITE_ADMIN_ROLES:
@@ -243,7 +244,7 @@ class FondoReservaView(APIView):
             .select_related("cuenta", "registrado_por")
             .order_by("-fecha", "-creado_en")
         )
-        return Response(MovimientoFondoReservaSerializer(qs[:100], many=True).data)
+        return paginar_queryset(request, qs, MovimientoFondoReservaSerializer, default_limit=100)
 
     def post(self, request):
         if request.rol not in WRITE_ADMIN_ROLES:
