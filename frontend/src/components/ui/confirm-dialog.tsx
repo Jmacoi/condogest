@@ -46,7 +46,7 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onClose={loading ? () => {} : onClose} title={title} maxWidthClass="max-w-md">
       <div className="space-y-4">
-        <div className="neu-pressed flex items-start gap-3 rounded-2xl p-4 text-sm text-[var(--neu-text-primary)]">
+        <div className="neu-subtle flex items-start gap-3 rounded-2xl p-4 text-sm text-[var(--neu-text-primary)]">
           <AlertTriangle
             className={`mt-0.5 h-5 w-5 shrink-0 ${
               variant === "destructive" ? "text-[var(--neu-danger)]" : "text-[var(--neu-warning)]"
@@ -58,15 +58,24 @@ export function ConfirmDialog({
 
         {requireReason && (
           <div>
-            <Label htmlFor="confirm-reason">{reasonLabel} *</Label>
+            <Label htmlFor="confirm-reason">
+              {reasonLabel} <span className="text-[var(--neu-danger)]" aria-hidden="true">*</span>
+            </Label>
             <Textarea
               id="confirm-reason"
               rows={2}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder={reasonPlaceholder}
+              aria-describedby="confirm-reason-hint"
+              aria-invalid={reason.length > 0 && reason.trim().length < 3 ? true : undefined}
               required
             />
+            <p id="confirm-reason-hint" className="mt-1.5 text-xs text-[var(--neu-text-secondary)]">
+              {reason.trim().length < 3
+                ? "Escribe al menos 3 caracteres para habilitar la confirmación."
+                : "Motivo válido."}
+            </p>
           </div>
         )}
 
@@ -78,6 +87,7 @@ export function ConfirmDialog({
             type="button"
             variant={variant}
             disabled={disabled}
+            isLoading={loading}
             onClick={() => void onConfirm(reason.trim())}
           >
             {loading ? "Procesando..." : confirmLabel}

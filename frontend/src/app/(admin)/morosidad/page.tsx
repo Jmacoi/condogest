@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { Input, Label, Textarea } from "@/components/ui/input";
 
 const TIPO_NOTIF_LABELS: Record<HistorialNotificacion["tipo"], string> = {
@@ -419,18 +420,17 @@ export default function CobranzaMorososPage() {
               Aún no se han enviado notificaciones en este condominio.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
-                    <th className="py-2.5 pr-3">Fecha</th>
-                    <th className="py-2.5 pr-3">Inmueble</th>
-                    <th className="hidden md:table-cell py-2.5 pr-4">Destinatario</th>
-                    <th className="hidden sm:table-cell py-2.5 pr-4">Tipo</th>
-                    <th className="hidden sm:table-cell py-2.5 pr-4">PDF</th>
-                    <th className="py-2.5 text-right">Estado</th>
-                  </tr>
-                </thead>
+            <ResponsiveTable caption="Historial de notificaciones de morosidad enviadas">
+              <thead>
+                <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
+                  <th scope="col" className="py-2.5 pr-3">Fecha</th>
+                  <th scope="col" className="py-2.5 pr-3">Inmueble</th>
+                  <th scope="col" className="hidden md:table-cell py-2.5 pr-4">Destinatario</th>
+                  <th scope="col" className="hidden sm:table-cell py-2.5 pr-4">Tipo</th>
+                  <th scope="col" className="hidden sm:table-cell py-2.5 pr-4">PDF</th>
+                  <th scope="col" className="py-2.5 text-right">Estado</th>
+                </tr>
+              </thead>
                 <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {historial.map((h) => (
                     <tr key={h.id}>
@@ -464,8 +464,7 @@ export default function CobranzaMorososPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+            </ResponsiveTable>
           )}
         </CardContent>
       </Card>

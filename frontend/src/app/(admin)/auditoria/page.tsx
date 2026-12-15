@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { Input, Label, Select } from "@/components/ui/input";
 
 const ACCION_LABELS: Record<string, string> = {
@@ -452,17 +453,16 @@ export default function AuditoriaPage() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                      <th className="py-3 pr-3 whitespace-nowrap">Fecha</th>
-                      <th className="py-3 pr-3">Actividad</th>
-                      <th className="hidden sm:table-cell py-3 pr-3">Módulo</th>
-                      <th className="hidden md:table-cell py-3 pr-3">Responsable</th>
-                      <th className="py-3 text-right">Detalle</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption="Registro de auditoría y actividades del condominio">
+                <thead>
+                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-3 pr-3 whitespace-nowrap">Fecha</th>
+                    <th scope="col" className="py-3 pr-3">Actividad</th>
+                    <th scope="col" className="hidden sm:table-cell py-3 pr-3">Módulo</th>
+                    <th scope="col" className="hidden md:table-cell py-3 pr-3">Responsable</th>
+                    <th scope="col" className="py-3 text-right">Detalle</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {data.results.map((item) => (
                       <tr key={item.id}>
@@ -502,8 +502,7 @@ export default function AuditoriaPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
 
               {data.total_pages > 1 && (
                 <div className="mt-5 flex items-center justify-between gap-3">

@@ -1,58 +1,79 @@
 /* ==========================================================================
-   Neumorphism UI (Soft UI) — Tokens & Utility Classes
-   Soporta Modo Claro (#e0e5ec) y Modo Oscuro (#292d32) con contraste >= 4.5:1
-   Las clases viven en @layer components para que las utilidades (p. ej. Tailwind)
+   Soft UI (Neumorphism Limpio) — Tokens & Utility Classes
+   Soporta Modo Claro (#e0e5ec) y Modo Oscuro (#292d32) con contraste WCAG AA+
+   Las clases viven en @layer components para que las utilidades de Tailwind
    puedan sobrescribirlas cuando haga falta.
    ========================================================================== */
 
 :root {
   /* Superficie unificada (Modo Claro) */
   --neu-bg: #e0e5ec;
+  --neu-surface-subtle: #e7ecf2;
   --neu-shadow-dark: #a3b1c6;
   --neu-shadow-light: #ffffff;
+  --neu-border-subtle: rgba(255, 255, 255, 0.65);
+  --neu-border-muted: rgba(71, 85, 105, 0.16);
 
   /* Tipografía e iconos (contraste WCAG AA >= 4.5:1 sobre #e0e5ec) */
   --neu-text-primary: #1e293b;
   --neu-text-secondary: #475569;
   --neu-accent: #065f46;
-  --neu-accent-hover: #064e3b;
+  --neu-accent-hover: #044e3a;
+  --neu-primary-bg: #065f46;
+  --neu-primary-hover: #044e3a;
+  --neu-primary-fg: #ffffff;
   --neu-danger: #be123c;
+  --neu-danger-soft: rgba(190, 18, 60, 0.1);
   --neu-warning: #92400e;
+  --neu-warning-soft: rgba(146, 64, 14, 0.1);
   --neu-info: #075985;
+  --neu-info-soft: rgba(7, 89, 133, 0.1);
+  --neu-success-soft: rgba(6, 95, 70, 0.1);
 
-  /* Radios mínimos (16px+) */
-  --neu-radius-md: 16px;
-  --neu-radius-lg: 22px;
+  /* Radios concéntricos */
+  --neu-radius-sm: 10px;
+  --neu-radius-md: 14px;
+  --neu-radius-lg: 20px;
   --neu-radius-pill: 9999px;
 
-  /* Sombras precompuestas */
-  --neu-elevation-sm: 4px 4px 8px var(--neu-shadow-dark),
-    -4px -4px 8px var(--neu-shadow-light);
-  --neu-elevation-md: 8px 8px 16px var(--neu-shadow-dark),
-    -8px -8px 16px var(--neu-shadow-light);
-  --neu-elevation-lg: 12px 12px 24px var(--neu-shadow-dark),
-    -12px -12px 24px var(--neu-shadow-light);
-  --neu-inset-sm: inset 4px 4px 8px var(--neu-shadow-dark),
-    inset -4px -4px 8px var(--neu-shadow-light);
-  --neu-inset-md: inset 6px 6px 12px var(--neu-shadow-dark),
-    inset -6px -6px 12px var(--neu-shadow-light);
+  /* Sombras precompuestas (suavizadas para reducir fatiga visual) */
+  --neu-elevation-sm: 3px 3px 7px var(--neu-shadow-dark),
+    -3px -3px 7px var(--neu-shadow-light);
+  --neu-elevation-md: 6px 6px 14px var(--neu-shadow-dark),
+    -6px -6px 14px var(--neu-shadow-light);
+  --neu-elevation-lg: 10px 10px 22px var(--neu-shadow-dark),
+    -10px -10px 22px var(--neu-shadow-light);
+  --neu-inset-sm: inset 3px 3px 6px var(--neu-shadow-dark),
+    inset -3px -3px 6px var(--neu-shadow-light);
+  --neu-inset-md: inset 5px 5px 10px var(--neu-shadow-dark),
+    inset -5px -5px 10px var(--neu-shadow-light);
 }
 
 .dark,
 [data-theme="dark"] {
   /* Superficie unificada (Modo Oscuro) */
   --neu-bg: #292d32;
+  --neu-surface-subtle: #30353b;
   --neu-shadow-dark: #1b1e22;
   --neu-shadow-light: #373c43;
+  --neu-border-subtle: rgba(255, 255, 255, 0.08);
+  --neu-border-muted: rgba(203, 213, 225, 0.14);
 
   /* Tipografía e iconos (contraste WCAG AA >= 4.5:1 sobre #292d32) */
   --neu-text-primary: #f1f5f9;
   --neu-text-secondary: #cbd5e1;
-  --neu-accent: #10b981;
-  --neu-accent-hover: #34d399;
+  --neu-accent: #34d399;
+  --neu-accent-hover: #6ee7b7;
+  --neu-primary-bg: #10b981;
+  --neu-primary-hover: #34d399;
+  --neu-primary-fg: #052e16;
   --neu-danger: #fb7185;
+  --neu-danger-soft: rgba(251, 113, 133, 0.14);
   --neu-warning: #fcd34d;
+  --neu-warning-soft: rgba(252, 211, 77, 0.14);
   --neu-info: #7dd3fc;
+  --neu-info-soft: rgba(125, 211, 252, 0.14);
+  --neu-success-soft: rgba(52, 211, 153, 0.14);
 }
 
 @layer components {
@@ -61,17 +82,26 @@
     min-width: 0;
     background-color: var(--neu-bg);
     color: var(--neu-text-primary);
-    border: none;
+    border: 1px solid var(--neu-border-subtle);
     border-radius: var(--neu-radius-lg);
     box-shadow: var(--neu-elevation-md);
   }
 
-  /* Estado Hundido: tracks de progreso, contenedores inset y elementos activos */
+  /* Superficie sutil plana: sub-tarjetas, alertas y estados vacíos (evita saturación de relieve) */
+  .neu-subtle {
+    min-width: 0;
+    background-color: var(--neu-surface-subtle);
+    color: var(--neu-text-primary);
+    border: 1px solid var(--neu-border-muted);
+    border-radius: var(--neu-radius-md);
+  }
+
+  /* Estado Hundido: tracks de progreso, inputs y pestañas activas */
   .neu-pressed {
     min-width: 0;
     background-color: var(--neu-bg);
     color: var(--neu-text-primary);
-    border: none;
+    border: 1px solid transparent;
     border-radius: var(--neu-radius-md);
     box-shadow: var(--neu-inset-md);
   }
@@ -85,7 +115,7 @@
     box-shadow: none;
   }
 
-  /* Botón Neumórfico con transición suave a estado hundido en :active */
+  /* Botón Soft UI con transición contenida y foco accesible */
   .neu-button {
     display: inline-flex;
     align-items: center;
@@ -96,22 +126,24 @@
     background-color: var(--neu-bg);
     color: var(--neu-text-primary);
     font-weight: 600;
-    border: none;
+    border: 1px solid var(--neu-border-subtle);
     border-radius: var(--neu-radius-md);
     box-shadow: var(--neu-elevation-sm);
     cursor: pointer;
     user-select: none;
-    transition: box-shadow 180ms ease, color 180ms ease, transform 180ms ease;
+    transition: background-color 150ms ease-out, color 150ms ease-out,
+      border-color 150ms ease-out, transform 150ms ease-out;
   }
 
   .neu-button:hover:not(:disabled) {
-    box-shadow: var(--neu-elevation-md);
+    background-color: var(--neu-surface-subtle);
     color: var(--neu-accent);
+    border-color: var(--neu-border-muted);
   }
 
   .neu-button:active:not(:disabled) {
     box-shadow: var(--neu-inset-sm);
-    transform: scale(0.99);
+    transform: scale(0.985);
   }
 
   .neu-button:focus-visible {
@@ -120,56 +152,80 @@
   }
 
   .neu-button:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
     box-shadow: none;
   }
 
-  /* Variantes de botón (siempre sobre el mismo --neu-bg) */
+  /* CTA Primario: relleno sólido de alto contraste para destacar la acción principal */
   .neu-button--primary {
-    color: var(--neu-accent);
+    background-color: var(--neu-primary-bg);
+    color: var(--neu-primary-fg);
+    border-color: transparent;
+    box-shadow: var(--neu-elevation-sm);
   }
   .neu-button--primary:hover:not(:disabled) {
-    color: var(--neu-accent-hover);
+    background-color: var(--neu-primary-hover);
+    color: var(--neu-primary-fg);
+    border-color: transparent;
   }
+  .neu-button--primary:active:not(:disabled) {
+    background-color: var(--neu-primary-hover);
+    color: var(--neu-primary-fg);
+    box-shadow: none;
+    transform: scale(0.985);
+  }
+
   .neu-button--danger {
     color: var(--neu-danger);
   }
   .neu-button--danger:hover:not(:disabled) {
+    background-color: var(--neu-danger-soft);
     color: var(--neu-danger);
+    border-color: var(--neu-danger);
   }
   .neu-button--ghost {
+    background-color: transparent;
+    border-color: transparent;
     box-shadow: none;
   }
   .neu-button--ghost:hover:not(:disabled) {
-    box-shadow: var(--neu-elevation-sm);
+    background-color: var(--neu-surface-subtle);
+    border-color: var(--neu-border-muted);
+    box-shadow: none;
   }
   .neu-button--sunken {
     box-shadow: var(--neu-inset-sm);
+    border-color: transparent;
   }
 
-  /* Input Neumórfico (estado hundido sin bordes sólidos) */
+  /* Input Neumórfico (estado hundido con borde de foco claro) */
   .neu-input {
     width: 100%;
     min-height: 44px;
     padding: 0.625rem 1rem;
     background-color: var(--neu-bg);
     color: var(--neu-text-primary);
-    border: none;
+    border: 1px solid var(--neu-border-muted);
     border-radius: var(--neu-radius-md);
     box-shadow: var(--neu-inset-sm);
-    transition: box-shadow 180ms ease;
+    transition: border-color 150ms ease-out;
   }
 
   .neu-input::placeholder {
     color: var(--neu-text-secondary);
-    opacity: 0.85;
+    opacity: 0.8;
   }
 
   .neu-input:focus {
     outline: 2px solid var(--neu-accent);
     outline-offset: 2px;
-    box-shadow: var(--neu-inset-md);
+    border-color: var(--neu-accent);
+  }
+
+  .neu-input[aria-invalid="true"] {
+    border-color: var(--neu-danger);
+    outline-color: var(--neu-danger);
   }
 
   .neu-input:disabled {
@@ -177,27 +233,42 @@
     cursor: not-allowed;
   }
 
-  /* Insignia de estado (hundida, con texto de alto contraste) */
+  /* Insignia de estado (superficie semántica suave con alto contraste) */
   .neu-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
     flex-shrink: 0;
     white-space: nowrap;
-    padding: 0.125rem 0.75rem;
+    padding: 0.125rem 0.65rem;
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.25rem;
-    background-color: var(--neu-bg);
+    background-color: var(--neu-surface-subtle);
     color: var(--neu-text-secondary);
-    border: none;
+    border: 1px solid var(--neu-border-muted);
     border-radius: var(--neu-radius-pill);
-    box-shadow: var(--neu-inset-sm);
   }
-  .neu-badge--success { color: var(--neu-accent); }
-  .neu-badge--warning { color: var(--neu-warning); }
-  .neu-badge--danger { color: var(--neu-danger); }
-  .neu-badge--info { color: var(--neu-info); }
+  .neu-badge--success {
+    background-color: var(--neu-success-soft);
+    color: var(--neu-accent);
+    border-color: transparent;
+  }
+  .neu-badge--warning {
+    background-color: var(--neu-warning-soft);
+    color: var(--neu-warning);
+    border-color: transparent;
+  }
+  .neu-badge--danger {
+    background-color: var(--neu-danger-soft);
+    color: var(--neu-danger);
+    border-color: transparent;
+  }
+  .neu-badge--info {
+    background-color: var(--neu-info-soft);
+    color: var(--neu-info);
+    border-color: transparent;
+  }
 
   /* Texto con jerarquía accesible */
   .neu-text { color: var(--neu-text-primary); }
@@ -273,8 +344,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .neu-button,
-  .neu-input {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 
 export default function NominaPage() {
@@ -374,17 +375,16 @@ export default function NominaPage() {
                 <p className="text-sm font-semibold text-[var(--neu-text-primary)]">Aún no hay pagos de nómina</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
-                      <th className="py-2.5 pr-3">Fecha</th>
-                      <th className="py-2.5 pr-3">Empleado / Concepto</th>
-                      <th className="hidden md:table-cell py-2.5 pr-4">Método / Ref</th>
-                      <th className="py-2.5 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
-                      <th className="py-2.5 text-right">Acciones</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption="Historial de pagos de nómina y personal">
+                <thead>
+                  <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-2.5 pr-3">Fecha</th>
+                    <th scope="col" className="py-2.5 pr-3">Empleado / Concepto</th>
+                    <th scope="col" className="hidden md:table-cell py-2.5 pr-4">Método / Ref</th>
+                    <th scope="col" className="py-2.5 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
+                    <th scope="col" className="py-2.5 text-right">Acciones</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {pagos.map((p) => (
                       <tr key={p.id} className={p.estado === "anulado" ? "opacity-60" : ""}>
@@ -432,8 +432,7 @@ export default function NominaPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
             )}
           </CardContent>
         </Card>

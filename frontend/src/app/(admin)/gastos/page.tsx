@@ -22,6 +22,8 @@ import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
+import { EmptyState, TableSkeleton } from "@/components/ui/states";
 
 const REPARTO_LABELS: Record<Gasto["tipo_reparto"], string> = {
   alicuota: "Por Alícuota",
@@ -362,30 +364,30 @@ export default function GastosPeriodosPage() {
           </CardHeader>
 
           <CardContent>
-            {loading ? (
-              <div className="py-10 text-center text-sm text-[var(--neu-text-secondary)]">Cargando gastos...</div>
+            {loading && gastos.length === 0 ? (
+              <TableSkeleton rows={5} cols={4} />
             ) : gastos.length === 0 ? (
-              <div className="neu-pressed rounded-2xl py-12 text-center">
-                <p className="text-sm font-semibold text-[var(--neu-text-primary)]">
-                  No hay gastos cargados en este periodo
-                </p>
-                <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">
-                  Agrega los gastos del mes para poder emitir los avisos de cobro.
-                </p>
-              </div>
+              <EmptyState
+                title="No hay gastos cargados en este periodo"
+                description="Agrega los gastos del mes para poder emitir los avisos de cobro."
+                action={
+                  selectedPeriodo.estado === "borrador"
+                    ? { label: "Registrar primer gasto", onClick: () => setGastoOpen(true) }
+                    : undefined
+                }
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                      <th className="py-3 pr-3">Categoría / Descripción</th>
-                      <th className="hidden md:table-cell py-3 pr-4">Proveedor</th>
-                      <th className="hidden sm:table-cell py-3 pr-4">Reparto</th>
-                      <th className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
-                      <th className="hidden lg:table-cell py-3 pr-4">Factura</th>
-                      <th className="py-3 text-right">Acción</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption={`Gastos de ${formatMonthYear(selectedPeriodo.mes, selectedPeriodo.anio)}`}>
+                <thead>
+                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-3 pr-3">Categoría / Descripción</th>
+                    <th scope="col" className="hidden md:table-cell py-3 pr-4">Proveedor</th>
+                    <th scope="col" className="hidden sm:table-cell py-3 pr-4">Reparto</th>
+                    <th scope="col" className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
+                    <th scope="col" className="hidden lg:table-cell py-3 pr-4">Factura</th>
+                    <th scope="col" className="py-3 text-right">Acción</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {gastos.map((g) => (
                       <tr key={g.id} className={g.anulado ? "opacity-60" : "transition-colors"}>
@@ -452,8 +454,7 @@ export default function GastosPeriodosPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
             )}
           </CardContent>
         </Card>

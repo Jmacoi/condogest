@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { Input, Label, Select } from "@/components/ui/input";
 
 function todayISO() {
@@ -509,17 +510,16 @@ export default function TesoreriaPage() {
                 No hay movimientos registrados para los filtros actuales.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                      <th className="py-3 pr-3">Fecha</th>
-                      <th className="py-3 pr-3">Cuenta / Concepto</th>
-                      <th className="hidden sm:table-cell py-3 pr-3">Tipo</th>
-                      <th className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
-                      <th className="py-3 text-right">Estado</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption="Movimientos bancarios de tesorería">
+                <thead>
+                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-3 pr-3">Fecha</th>
+                    <th scope="col" className="py-3 pr-3">Cuenta / Concepto</th>
+                    <th scope="col" className="hidden sm:table-cell py-3 pr-3">Tipo</th>
+                    <th scope="col" className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
+                    <th scope="col" className="py-3 text-right">Estado</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {movimientos.map((m) => {
                       const esSalida = m.tipo === "egreso" || m.tipo === "transferencia_salida";
@@ -582,8 +582,7 @@ export default function TesoreriaPage() {
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
             )}
           </CardContent>
         </Card>
@@ -613,17 +612,16 @@ export default function TesoreriaPage() {
                 Aún no hay movimientos registrados en el Fondo de Reserva.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                      <th className="py-3 pr-3">Fecha</th>
-                      <th className="py-3 pr-3">Concepto</th>
-                      <th className="hidden sm:table-cell py-3 pr-3">Tipo</th>
-                      <th className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
-                      <th className="py-3 text-right">Estado</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption="Movimientos del fondo de reserva">
+                <thead>
+                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-3 pr-3">Fecha</th>
+                    <th scope="col" className="py-3 pr-3">Concepto</th>
+                    <th scope="col" className="hidden sm:table-cell py-3 pr-3">Tipo</th>
+                    <th scope="col" className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
+                    <th scope="col" className="py-3 text-right">Estado</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {fondoMovs.map((fm) => {
                       const esRetiro = fm.tipo === "retiro";
@@ -682,8 +680,7 @@ export default function TesoreriaPage() {
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
             )}
           </CardContent>
         </Card>

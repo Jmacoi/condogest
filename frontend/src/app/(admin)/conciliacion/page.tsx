@@ -20,6 +20,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Label, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+import { Tabs } from "@/components/ui/tabs";
+import { EmptyState, TableSkeleton } from "@/components/ui/states";
 
 type FiltroEstado = "por_validar" | "aprobado" | "rechazado" | "todos";
 
@@ -130,29 +132,17 @@ export default function ConciliacionPage() {
           </p>
         </div>
 
-        <div className="neu-pressed flex flex-wrap gap-1.5 rounded-2xl p-1.5">
-          {(
-            [
-              ["por_validar", "Por validar"],
-              ["aprobado", "Aprobados"],
-              ["rechazado", "Rechazados"],
-              ["todos", "Todos"],
-            ] as [FiltroEstado, string][]
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFiltro(key)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-150 cursor-pointer ${
-                filtro === key
-                  ? "bg-[var(--neu-bg)] text-[var(--neu-accent)] shadow-[var(--neu-elevation-sm)]"
-                  : "text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          ariaLabel="Filtrar pagos por estado"
+          value={filtro}
+          onChange={setFiltro}
+          items={[
+            { value: "por_validar", label: "Por validar" },
+            { value: "aprobado", label: "Aprobados" },
+            { value: "rechazado", label: "Rechazados" },
+            { value: "todos", label: "Todos" },
+          ]}
+        />
       </div>
 
       {feedback && (
@@ -182,13 +172,13 @@ export default function ConciliacionPage() {
             <CardDescription>Selecciona un pago para inspeccionar su comprobante</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {loading ? (
-              <p className="py-10 text-center text-sm text-[var(--neu-text-secondary)]">Cargando pagos...</p>
+            {loading && pagos.length === 0 ? (
+              <TableSkeleton rows={4} cols={2} />
             ) : pagos.length === 0 ? (
-              <div className="neu-pressed rounded-2xl py-10 text-center">
-                <p className="text-sm font-semibold text-[var(--neu-text-primary)]">Bandeja vacía</p>
-                <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">No hay pagos en este estado.</p>
-              </div>
+              <EmptyState
+                title="Bandeja vacía"
+                description="No hay pagos registrados en este estado."
+              />
             ) : (
               pagos.map((p) => {
                 const isSelected = p.id === selected?.id;

@@ -96,7 +96,7 @@ export default function VerificarCorreoPage() {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--neu-bg)] p-4">
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--neu-bg)] p-4">
         <div className="neu-surface px-6 py-4 text-sm font-medium text-[var(--neu-text-secondary)]">
           Cargando verificación...
         </div>
@@ -105,7 +105,7 @@ export default function VerificarCorreoPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-center bg-[var(--neu-bg)] px-4 py-12 sm:px-6 lg:px-8">
+    <div className="relative flex min-h-dvh flex-col justify-center bg-[var(--neu-bg)] px-4 py-12 sm:px-6 lg:px-8">
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>

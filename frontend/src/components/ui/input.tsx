@@ -28,3 +28,61 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
     />
   );
 }
+
+export interface FormFieldProps {
+  id: string;
+  label: string;
+  hint?: string;
+  error?: string | null;
+  required?: boolean;
+  className?: string;
+  children: (ariaProps: {
+    id: string;
+    "aria-invalid"?: boolean;
+    "aria-describedby"?: string;
+    required?: boolean;
+  }) => React.ReactNode;
+}
+
+export function FormField({
+  id,
+  label,
+  hint,
+  error,
+  required,
+  className,
+  children,
+}: FormFieldProps) {
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
+
+  return (
+    <div className={className}>
+      <Label htmlFor={id}>
+        {label}
+        {required && (
+          <span className="ml-0.5 text-[var(--neu-danger)]" aria-hidden="true">
+            *
+          </span>
+        )}
+      </Label>
+      {children({
+        id,
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": describedBy,
+        required,
+      })}
+      {error && (
+        <p id={errorId} role="alert" className="mt-1.5 text-xs font-medium text-[var(--neu-danger)]">
+          {error}
+        </p>
+      )}
+      {hint && !error && (
+        <p id={hintId} className="mt-1.5 text-xs text-[var(--neu-text-secondary)]">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}

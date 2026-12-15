@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 
 function todayISO() {
@@ -471,16 +472,15 @@ export default function ProveedoresPage() {
                 No hay facturas registradas en Cuentas por Pagar.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                      <th className="py-3 pr-3">Factura / Proveedor</th>
-                      <th className="hidden sm:table-cell py-3 pr-3 whitespace-nowrap">Vencimiento</th>
-                      <th className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
-                      <th className="py-3 text-right">Acciones</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption="Facturas de proveedores y cuentas por pagar">
+                <thead>
+                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-3 pr-3">Factura / Proveedor</th>
+                    <th scope="col" className="hidden sm:table-cell py-3 pr-3 whitespace-nowrap">Vencimiento</th>
+                    <th scope="col" className="py-3 pr-3 text-right whitespace-nowrap">Monto ({base})</th>
+                    <th scope="col" className="py-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {facturas.map((f) => {
                       const vencida = f.dias_para_vencer !== null && f.dias_para_vencer < 0;
@@ -569,8 +569,7 @@ export default function ProveedoresPage() {
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
             )}
           </CardContent>
         </Card>

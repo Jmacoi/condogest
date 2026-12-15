@@ -43,6 +43,9 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Tabs } from "@/components/ui/tabs";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
+import { EmptyState, TableSkeleton } from "@/components/ui/states";
 
 export default function InmueblesPage() {
   const { activeMembresia, applyUser, refreshMe } = useAuth();
@@ -58,6 +61,7 @@ export default function InmueblesPage() {
   const [search, setSearch] = useState("");
   const [filterGrupo, setFilterGrupo] = useState("");
   const [filterTipo, setFilterTipo] = useState("");
+  const [activeTab, setActiveTab] = useState<"unidades" | "accesos">("unidades");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Fase 18: Enlace de registro, solicitudes y alta directa
@@ -429,12 +433,24 @@ export default function InmueblesPage() {
             <Upload className="h-4 w-4" />
             Importar desde Excel
           </Button>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
+          <Button variant="primary" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Nuevo Inmueble
           </Button>
         </div>
       </div>
+
+      {condo?.codigo_invitacion && (
+        <Tabs
+          ariaLabel="Secciones de inmuebles"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={[
+            { value: "unidades", label: "Directorio de Unidades", badge: inmuebles.length },
+            { value: "accesos", label: "Registro de Vecinos", badge: solicitudes.length },
+          ]}
+        />
+      )}
 
       {feedback && (
         <div
@@ -455,7 +471,7 @@ export default function InmueblesPage() {
       )}
 
       {/* Fase 18: Enlace Único de Registro para Vecinos (WhatsApp) + Solicitudes + Alta Directa */}
-      {condo?.codigo_invitacion && (
+      {condo?.codigo_invitacion && activeTab === "accesos" && (
         <Card>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
@@ -540,6 +556,7 @@ export default function InmueblesPage() {
         </Card>
       )}
 
+      {activeTab === "unidades" && (
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -591,28 +608,26 @@ export default function InmueblesPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {loading ? (
-            <div className="py-12 text-center text-sm text-[var(--neu-text-secondary)]">Cargando inmuebles...</div>
+          {loading && inmuebles.length === 0 ? (
+            <TableSkeleton rows={6} cols={5} />
           ) : filtered.length === 0 ? (
-            <div className="neu-pressed rounded-2xl py-12 text-center">
-              <p className="text-sm font-semibold text-[var(--neu-text-primary)]">No se encontraron inmuebles</p>
-              <p className="mt-1 text-xs text-[var(--neu-text-secondary)]">
-                Crea una unidad manualmente o importa tu plantilla de Excel.
-              </p>
-            </div>
+            <EmptyState
+              title="No se encontraron inmuebles"
+              description="Crea una unidad manualmente o importa tu plantilla de Excel."
+              action={{ label: "Nuevo Inmueble", onClick: () => setCreateOpen(true) }}
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
-                    <th className="py-3 pr-3">Unidad</th>
-                    <th className="hidden md:table-cell py-3 pr-4">Propietario</th>
-                    <th className="hidden sm:table-cell py-3 pr-4 text-right">Alícuota</th>
-                    <th className="py-3 pr-3 text-right whitespace-nowrap">Deuda ({base})</th>
-                    <th className="hidden lg:table-cell py-3 pr-4 text-right whitespace-nowrap">Saldo a Favor</th>
-                    <th className="py-3 text-right">Estado</th>
-                  </tr>
-                </thead>
+            <ResponsiveTable caption="Directorio de unidades, alícuotas y estado de cuenta">
+              <thead>
+                <tr className="text-xs font-semibold uppercase tracking-wider text-[var(--neu-text-secondary)]">
+                  <th scope="col" className="py-3 pr-3">Unidad</th>
+                  <th scope="col" className="hidden md:table-cell py-3 pr-4">Propietario</th>
+                  <th scope="col" className="hidden sm:table-cell py-3 pr-4 text-right">Alícuota</th>
+                  <th scope="col" className="py-3 pr-3 text-right whitespace-nowrap">Deuda ({base})</th>
+                  <th scope="col" className="hidden lg:table-cell py-3 pr-4 text-right whitespace-nowrap">Saldo a Favor</th>
+                  <th scope="col" className="py-3 text-right">Estado</th>
+                </tr>
+              </thead>
                 <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                   {filtered.map((inm) => {
                     const esMoroso = Number(inm.deuda_base) > 0;
@@ -713,11 +728,11 @@ export default function InmueblesPage() {
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
+            </ResponsiveTable>
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Modal Crear Inmueble */}
       <Dialog

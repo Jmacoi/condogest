@@ -33,6 +33,7 @@ import { formatMoney, METODO_LABELS } from "@/lib/format";
 import type { EstadisticasResponse, WidgetLayoutItem, WidgetSize } from "@/types/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ResponsiveTable } from "@/components/ui/responsive-table";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/input";
@@ -426,18 +427,17 @@ export default function EstadisticasModularesPage() {
             </div>
 
             {ag.top_morosos.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
-                      <th className="py-2.5 pr-3">Inmueble</th>
-                      <th className="hidden sm:table-cell py-2.5 pr-4">Categoría</th>
-                      <th className="py-2.5 pr-3">Propietario</th>
-                      <th className="hidden sm:table-cell py-2.5 pr-4 text-right">Avisos</th>
-                      <th className="py-2.5 pr-3 text-right">Mora</th>
-                      <th className="py-2.5 text-right whitespace-nowrap">Deuda ({base})</th>
-                    </tr>
-                  </thead>
+              <ResponsiveTable caption="Principales inmuebles con mayor deuda pendiente">
+                <thead>
+                  <tr className="text-xs uppercase text-[var(--neu-text-secondary)]">
+                    <th scope="col" className="py-2.5 pr-3">Inmueble</th>
+                    <th scope="col" className="hidden sm:table-cell py-2.5 pr-4">Categoría</th>
+                    <th scope="col" className="py-2.5 pr-3">Propietario</th>
+                    <th scope="col" className="hidden sm:table-cell py-2.5 pr-4 text-right">Avisos</th>
+                    <th scope="col" className="py-2.5 pr-3 text-right">Mora</th>
+                    <th scope="col" className="py-2.5 text-right whitespace-nowrap">Deuda ({base})</th>
+                  </tr>
+                </thead>
                   <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
                     {ag.top_morosos.map((m) => (
                       <tr key={m.inmueble_id}>
@@ -461,8 +461,7 @@ export default function EstadisticasModularesPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </ResponsiveTable>
             )}
           </CardContent>
         </Card>

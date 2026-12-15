@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   TrendingUp,
@@ -32,6 +32,7 @@ import type { DashboardAdminData } from "@/types/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState, ErrorState } from "@/components/ui/states";
 import { TasasBcvCard } from "@/components/finanzas/tasas-bcv-card";
 
 export default function DashboardPage() {
@@ -43,39 +44,36 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadDashboard = useCallback(async () => {
     if (!condoId) return;
-    let cancelled = false;
     setLoading(true);
     setError(null);
-    api
-      .get<DashboardAdminData>("/dashboard/")
-      .then((res) => {
-        if (!cancelled) setData(res.data);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(extractErrorMessage(err, "No se pudo cargar el dashboard."));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const res = await api.get<DashboardAdminData>("/dashboard/");
+      setData(res.data);
+    } catch (err) {
+      setError(extractErrorMessage(err, "No se pudo cargar el dashboard."));
+    } finally {
+      setLoading(false);
+    }
   }, [condoId]);
 
-  if (loading) {
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  if (loading && !data) {
     return (
-      <div className="space-y-6">
-        <div className="h-9 w-64 animate-pulse rounded-2xl neu-pressed" />
+      <div className="space-y-6" aria-busy="true" aria-label="Cargando dashboard">
+        <div className="h-9 w-64 animate-pulse rounded-2xl neu-subtle" />
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-36 animate-pulse rounded-[22px] neu-surface" />
+            <div key={n} className="h-36 animate-pulse rounded-[20px] neu-surface" />
           ))}
         </div>
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="h-80 animate-pulse rounded-[22px] neu-surface lg:col-span-2" />
-          <div className="h-80 animate-pulse rounded-[22px] neu-surface" />
+          <div className="h-80 animate-pulse rounded-[20px] neu-surface lg:col-span-2" />
+          <div className="h-80 animate-pulse rounded-[20px] neu-surface" />
         </div>
       </div>
     );
@@ -83,14 +81,12 @@ export default function DashboardPage() {
 
   if (error || !data) {
     return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="neu-pressed flex items-center gap-3 rounded-2xl p-4 text-sm font-medium text-[var(--neu-danger)]">
-            <AlertTriangle className="h-5 w-5 shrink-0" />
-            <span>{error || "Sin datos disponibles."}</span>
-          </div>
-        </CardContent>
-      </Card>
+      <ErrorState
+        title="No se pudo cargar el dashboard"
+        message={error || "Sin datos disponibles."}
+        onRetry={() => void loadDashboard()}
+        retrying={loading}
+      />
     );
   }
 
@@ -124,10 +120,10 @@ export default function DashboardPage() {
             </Button>
           </Link>
           <Link href="/conciliacion">
-            <Button size="sm">
+            <Button variant={data.pagos_por_validar > 0 ? "primary" : "outline"} size="sm">
               Conciliar Pagos
               {data.pagos_por_validar > 0 && (
-                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold neu-pressed text-[var(--neu-warning)]">
+                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-bold tabular-nums">
                   {data.pagos_por_validar}
                 </span>
               )}
@@ -240,7 +236,7 @@ export default function DashboardPage() {
           <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Link
               href="/morosidad"
-              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+              className="neu-subtle flex items-center justify-between gap-3 p-3.5 transition-colors hover:border-[var(--neu-accent)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
             >
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Cobranza por enviar</p>
@@ -249,6 +245,7 @@ export default function DashboardPage() {
                 </p>
               </div>
               <MailWarning
+                aria-hidden="true"
                 className={`h-5 w-5 shrink-0 ${
                   data.correos_pendientes.morosos_sin_notificar > 0
                     ? "text-[var(--neu-warning)]"
@@ -259,7 +256,7 @@ export default function DashboardPage() {
 
             <Link
               href="/morosidad"
-              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+              className="neu-subtle flex items-center justify-between gap-3 p-3.5 transition-colors hover:border-[var(--neu-accent)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
             >
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Correos fallidos (30d)</p>
@@ -268,6 +265,7 @@ export default function DashboardPage() {
                 </p>
               </div>
               <AlertTriangle
+                aria-hidden="true"
                 className={`h-5 w-5 shrink-0 ${
                   data.correos_pendientes.correos_fallidos > 0
                     ? "text-[var(--neu-danger)]"
@@ -278,7 +276,7 @@ export default function DashboardPage() {
 
             <Link
               href="/comunidad"
-              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+              className="neu-subtle flex items-center justify-between gap-3 p-3.5 transition-colors hover:border-[var(--neu-accent)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
             >
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Buzón sin responder</p>
@@ -287,6 +285,7 @@ export default function DashboardPage() {
                 </p>
               </div>
               <MessageSquareText
+                aria-hidden="true"
                 className={`h-5 w-5 shrink-0 ${
                   data.correos_pendientes.sugerencias_abiertas > 0
                     ? "text-[var(--neu-info)]"
@@ -297,7 +296,7 @@ export default function DashboardPage() {
 
             <Link
               href="/inmuebles"
-              className="neu-pressed flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-transform hover:-translate-y-0.5"
+              className="neu-subtle flex items-center justify-between gap-3 p-3.5 transition-colors hover:border-[var(--neu-accent)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2"
             >
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[var(--neu-text-secondary)]">Solicitudes vecinos</p>
@@ -306,6 +305,7 @@ export default function DashboardPage() {
                 </p>
               </div>
               <UserCheck
+                aria-hidden="true"
                 className={`h-5 w-5 shrink-0 ${
                   data.correos_pendientes.solicitudes_residentes > 0
                     ? "text-[var(--neu-accent)]"
@@ -328,14 +328,11 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             {chartData.length === 0 ? (
-              <div className="neu-pressed flex h-64 flex-col items-center justify-center rounded-2xl p-6 text-center">
-                <p className="text-sm font-semibold text-[var(--neu-text-primary)]">
-                  Aún no hay periodos emitidos
-                </p>
-                <p className="mt-1.5 text-xs text-[var(--neu-text-secondary)]">
-                  Emite tu primer periodo en Gastos y Periodos para ver la tendencia de cobranza.
-                </p>
-              </div>
+              <EmptyState
+                title="Aún no hay periodos emitidos"
+                description="Emite tu primer periodo en Gastos y Periodos para ver la tendencia de cobranza."
+                className="h-64"
+              />
             ) : (
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -393,10 +390,10 @@ export default function DashboardPage() {
             <CardDescription>Distribución de solvencia actual</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="neu-pressed flex items-center justify-between rounded-2xl p-4">
+            <div className="neu-subtle flex items-center justify-between p-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl neu-surface text-[var(--neu-accent)]">
-                  <Building className="h-5 w-5" />
+                  <Building className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-xs text-[var(--neu-text-secondary)]">Total unidades</p>
@@ -412,7 +409,7 @@ export default function DashboardPage() {
               <div>
                 <div className="mb-2 flex justify-between text-sm">
                   <span className="flex items-center gap-1.5 font-semibold text-[var(--neu-accent)]">
-                    <CheckCircle2 className="h-4 w-4" /> Solventes
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Solventes
                   </span>
                   <span className="font-semibold tabular-nums text-[var(--neu-text-primary)]">
                     {data.inmuebles_solventes}
@@ -420,7 +417,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="neu-pressed h-3 w-full overflow-hidden rounded-full p-0.5">
                   <div
-                    className="h-full rounded-full bg-[var(--neu-accent)] transition-all duration-300"
+                    className="h-full rounded-full bg-[var(--neu-accent)] transition-[width] duration-300"
                     style={{ width: `${solventesPct}%` }}
                   />
                 </div>
@@ -429,7 +426,7 @@ export default function DashboardPage() {
               <div>
                 <div className="mb-2 flex justify-between text-sm">
                   <span className="flex items-center gap-1.5 font-semibold text-[var(--neu-danger)]">
-                    <AlertTriangle className="h-4 w-4" /> Con deuda pendiente
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Con deuda pendiente
                   </span>
                   <span className="font-semibold tabular-nums text-[var(--neu-text-primary)]">
                     {data.inmuebles_morosos}
@@ -437,7 +434,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="neu-pressed h-3 w-full overflow-hidden rounded-full p-0.5">
                   <div
-                    className="h-full rounded-full bg-[var(--neu-danger)] transition-all duration-300"
+                    className="h-full rounded-full bg-[var(--neu-danger)] transition-[width] duration-300"
                     style={{ width: `${100 - solventesPct}%` }}
                   />
                 </div>
