@@ -9,28 +9,35 @@ import {
   ExternalLink,
   Download,
   AlertCircle,
+  RotateCcw,
+  Landmark,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatMoney, METODO_LABELS } from "@/lib/format";
-import type { Pago } from "@/types/api";
+import type { CuentaBancariaCondominio, Pago } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Label, Textarea } from "@/components/ui/input";
+import { Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { EmptyState, TableSkeleton } from "@/components/ui/states";
+import { useToast } from "@/components/ui/toast";
 
-type FiltroEstado = "por_validar" | "aprobado" | "rechazado" | "todos";
+type FiltroEstado = "por_validar" | "aprobado" | "rechazado" | "anulado" | "todos";
 
 export default function ConciliacionPage() {
   const { activeMembresia } = useAuth();
+  const toast = useToast();
   const condoId = activeMembresia?.condominio.id;
   const base = activeMembresia?.condominio.moneda_base ?? "USD";
 
   const [pagos, setPagos] = useState<Pago[]>([]);
+  const [cuentas, setCuentas] = useState<CuentaBancariaCondominio[]>([]);
+  const [selectedCuentaId, setSelectedCuentaId] = useState<string>("");
   const [filtro, setFiltro] = useState<FiltroEstado>("por_validar");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,18 +45,25 @@ export default function ConciliacionPage() {
   const [downloadingRecibo, setDownloadingRecibo] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Modal rechazo
+  // Modal rechazo y reverso
   const [rejectOpen, setRejectOpen] = useState(false);
   const [motivoRechazo, setMotivoRechazo] = useState("");
+  const [reversarOpen, setReversarOpen] = useState(false);
 
   const loadPagos = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
     setLoading(true);
     try {
       const url = filtro === "todos" ? "/pagos/" : `/pagos/?estado=${filtro}`;
-      const res = await api.get<Pago[]>(url, { signal });
+      const [res, ctaRes] = await Promise.all([
+        api.get<Pago[]>(url, { signal }),
+        api.get<CuentaBancariaCondominio[]>("/cuentas-bancarias/", { signal }).catch(() => ({
+          data: [] as CuentaBancariaCondominio[],
+        })),
+      ]);
       if (signal?.aborted) return;
       setPagos(res.data);
+      setCuentas(ctaRes.data.filter((c) => c.activa));
       setSelectedId((prev) =>
         res.data.some((p) => p.id === prev) ? prev : (res.data[0]?.id ?? null)
       );
@@ -85,18 +99,49 @@ export default function ConciliacionPage() {
     [pagos, selectedId]
   );
 
+  // Preseleccionar automáticamente la cuenta bancaria que coincida con el método de pago
+  useEffect(() => {
+    if (!selected || cuentas.length === 0) {
+      setSelectedCuentaId("");
+      return;
+    }
+    const exacta = cuentas.find((c) => c.tipo === selected.metodo);
+    setSelectedCuentaId(exacta?.id ?? cuentas[0]?.id ?? "");
+  }, [selected, cuentas]);
+
   async function handleAprobar(pago: Pago) {
     setProcessing(true);
     setFeedback(null);
     try {
-      await api.post(`/pagos/${pago.id}/aprobar/`);
-      setFeedback({
-        type: "success",
-        text: `Pago de ${pago.inmueble_label} (${formatMoney(pago.monto_equivalente_base, base)}) aprobado y aplicado en FIFO.`,
-      });
+      await api.post(`/pagos/${pago.id}/aprobar/`, selectedCuentaId ? { cuenta_id: selectedCuentaId } : {});
+      const msg = `Pago de ${pago.inmueble_label} (${formatMoney(pago.monto_equivalente_base, base)}) aprobado y registrado en Tesorería.`;
+      setFeedback({ type: "success", text: msg });
+      toast.success(msg);
       await loadPagos();
     } catch (err) {
-      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo aprobar el pago.") });
+      const msg = extractErrorMessage(err, "No se pudo aprobar el pago.");
+      setFeedback({ type: "error", text: msg });
+      toast.error(msg);
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function handleReversar(motivo: string) {
+    if (!selected) return;
+    setProcessing(true);
+    setFeedback(null);
+    try {
+      await api.post(`/pagos/${selected.id}/reversar/`, { motivo });
+      setReversarOpen(false);
+      const msg = `Pago de ${selected.inmueble_label} reversado. Avisos, Tesorería y Fondo de Reserva actualizados.`;
+      setFeedback({ type: "success", text: msg });
+      toast.success(msg);
+      await loadPagos();
+    } catch (err) {
+      const msg = extractErrorMessage(err, "No se pudo reversar el pago.");
+      setFeedback({ type: "error", text: msg });
+      toast.error(msg);
     } finally {
       setProcessing(false);
     }
@@ -140,6 +185,7 @@ export default function ConciliacionPage() {
             { value: "por_validar", label: "Por validar" },
             { value: "aprobado", label: "Aprobados" },
             { value: "rechazado", label: "Rechazados" },
+            { value: "anulado", label: "Reversados" },
             { value: "todos", label: "Todos" },
           ]}
         />
@@ -312,7 +358,33 @@ export default function ConciliacionPage() {
                       <p className="text-sm text-[var(--neu-danger)]">{selected.motivo_rechazo}</p>
                     </div>
                   )}
+                  {selected.motivo_anulacion && (
+                    <div className="sm:col-span-2 pt-2">
+                      <span className="text-xs font-semibold text-[var(--neu-danger)]">Motivo de reverso</span>
+                      <p className="text-sm text-[var(--neu-danger)]">{selected.motivo_anulacion}</p>
+                    </div>
+                  )}
                 </div>
+
+                {selected.estado === "por_validar" && cuentas.length > 0 && (
+                  <div className="neu-subtle p-4 space-y-2">
+                    <Label htmlFor="cuenta-destino-aprobar" className="mb-0 flex items-center gap-1.5 text-xs">
+                      <Landmark className="h-3.5 w-3.5 text-[var(--neu-accent)]" aria-hidden="true" />
+                      Cuenta bancaria destino (se sumará automáticamente a Tesorería y Fondo de Reserva)
+                    </Label>
+                    <Select
+                      id="cuenta-destino-aprobar"
+                      value={selectedCuentaId}
+                      onChange={(e) => setSelectedCuentaId(e.target.value)}
+                    >
+                      {cuentas.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.banco_o_plataforma} — {c.titular}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
 
                 {/* Comprobante */}
                 <div>
@@ -371,14 +443,24 @@ export default function ConciliacionPage() {
                     </>
                   )}
                   {selected.estado === "aprobado" && (
-                    <Button
-                      variant="outline"
-                      disabled={downloadingRecibo}
-                      onClick={() => handleDescargarRecibo(selected.id)}
-                    >
-                      <Download className="h-4 w-4" />
-                      {downloadingRecibo ? "Descargando..." : "Descargar Recibo PDF"}
-                    </Button>
+                    <>
+                      <Button
+                        variant="destructive"
+                        disabled={processing}
+                        onClick={() => setReversarOpen(true)}
+                      >
+                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                        Reversar Pago
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={downloadingRecibo}
+                        onClick={() => handleDescargarRecibo(selected.id)}
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        {downloadingRecibo ? "Descargando..." : "Descargar Recibo PDF"}
+                      </Button>
+                    </>
                   )}
                 </div>
               </CardContent>
@@ -415,6 +497,19 @@ export default function ConciliacionPage() {
           </div>
         </form>
       </Dialog>
+      <ConfirmDialog
+        open={reversarOpen}
+        onClose={() => setReversarOpen(false)}
+        onConfirm={handleReversar}
+        title="Reversar Pago Aprobado"
+        description="Esta acción reabrirá los avisos cubiertos por este pago, ajustará el saldo a favor/deuda inicial y anulará los movimientos asociados en Tesorería y Fondo de Reserva."
+        confirmLabel="Confirmar Reverso"
+        variant="destructive"
+        loading={processing}
+        requireReason
+        reasonLabel="Motivo del reverso"
+        reasonPlaceholder="Ej. Comprobante duplicado o monto acreditado en unidad equivocada..."
+      />
     </div>
   );
 }

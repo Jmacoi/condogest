@@ -459,6 +459,7 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
         antes = {
             "estado_ocupacion": inmueble.estado_ocupacion,
             "propietario": inmueble.propietario.email if inmueble.propietario_id else "",
+            "alicuota": str(inmueble.alicuota),
             "deuda_inicial_base": str(inmueble.deuda_inicial_base),
             "moroso_manual": inmueble.moroso_manual,
         }
@@ -500,6 +501,24 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                     if data["grupo"]
                     else None
                 )
+            if "alicuota" in data:
+                otras_alicuotas = (
+                    Inmueble.objects.filter(condominio=request.condominio)
+                    .exclude(pk=inmueble.pk)
+                    .aggregate(s=Sum("alicuota"))["s"]
+                    or Decimal("0")
+                )
+                nueva_suma = otras_alicuotas + Decimal(data["alicuota"])
+                if nueva_suma > Decimal("100.001"):
+                    return Response(
+                        {
+                            "detail": (
+                                f"La suma total de alícuotas quedaría en {nueva_suma:.5f}% y no puede superar 100%."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
             for field in (
                 "torre_o_zona",
                 "identificador",
@@ -537,6 +556,7 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 {
                     "estado_ocupacion": inmueble.estado_ocupacion,
                     "propietario": inmueble.propietario.email if inmueble.propietario_id else "",
+                    "alicuota": str(inmueble.alicuota),
                     "deuda_inicial_base": str(inmueble.deuda_inicial_base),
                     "moroso_manual": inmueble.moroso_manual,
                 },

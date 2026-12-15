@@ -8,8 +8,8 @@ from apps.condominios.models import Condominio, CuentaBancariaCondominio
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError, q2
 
-from .models import MovimientoCuenta, MovimientoFondoReserva
-from .services import factor_conversion
+from .models import FacturaProveedor, MovimientoCuenta, MovimientoFondoReserva
+from .services import convertir_moneda, factor_conversion
 
 MONEDA_POR_TIPO_CUENTA: dict[str, str] = {
     CuentaBancariaCondominio.TipoCuenta.PAGO_MOVIL: "VES",
@@ -188,13 +188,34 @@ def registrar_movimiento_cuenta(
         ids_ordenados = sorted([cuenta.id, cuenta_destino.id])
         list(CuentaBancariaCondominio.objects.select_for_update().filter(id__in=ids_ordenados))
 
+        # Convertir montos originales a la moneda propia de cada cuenta para no mezclar divisas en saldo_original
+        moneda_orig_cta = moneda_de_cuenta(cuenta)
+        if moneda_orig_cta == moneda_original:
+            salida_moneda, salida_monto, salida_tasa = moneda_original, monto_orig, tasa
+        else:
+            salida_moneda = moneda_orig_cta
+            salida_monto = convertir_moneda(monto_orig, moneda_original, moneda_orig_cta, fecha_mov)
+            salida_tasa = factor_conversion(moneda_orig_cta, condominio.moneda_base, fecha_mov).quantize(
+                Decimal("0.000001")
+            )
+
+        moneda_dest_cta = moneda_de_cuenta(cuenta_destino)
+        if moneda_dest_cta == moneda_original:
+            entrada_moneda, entrada_monto, entrada_tasa = moneda_original, monto_orig, tasa
+        else:
+            entrada_moneda = moneda_dest_cta
+            entrada_monto = convertir_moneda(monto_orig, moneda_original, moneda_dest_cta, fecha_mov)
+            entrada_tasa = factor_conversion(moneda_dest_cta, condominio.moneda_base, fecha_mov).quantize(
+                Decimal("0.000001")
+            )
+
         salida = MovimientoCuenta.objects.create(
             condominio=condominio,
             cuenta=cuenta,
             tipo=MovimientoCuenta.Tipo.TRANSFERENCIA_SALIDA,
-            moneda_original=moneda_original,
-            monto_original=monto_orig,
-            tasa_aplicada=tasa,
+            moneda_original=salida_moneda,
+            monto_original=salida_monto,
+            tasa_aplicada=salida_tasa,
             monto_equivalente_base=monto_base,
             fecha=fecha_mov,
             concepto=concepto.strip(),
@@ -205,9 +226,9 @@ def registrar_movimiento_cuenta(
             condominio=condominio,
             cuenta=cuenta_destino,
             tipo=MovimientoCuenta.Tipo.TRANSFERENCIA_ENTRADA,
-            moneda_original=moneda_original,
-            monto_original=monto_orig,
-            tasa_aplicada=tasa,
+            moneda_original=entrada_moneda,
+            monto_original=entrada_monto,
+            tasa_aplicada=entrada_tasa,
             monto_equivalente_base=monto_base,
             fecha=fecha_mov,
             concepto=concepto.strip(),
@@ -232,13 +253,21 @@ def registrar_movimiento_cuenta(
         return salida
 
     CuentaBancariaCondominio.objects.select_for_update().get(pk=cuenta.id)
+    moneda_cta = moneda_de_cuenta(cuenta)
+    if moneda_cta == moneda_original:
+        mov_moneda, mov_monto, mov_tasa = moneda_original, monto_orig, tasa
+    else:
+        mov_moneda = moneda_cta
+        mov_monto = convertir_moneda(monto_orig, moneda_original, moneda_cta, fecha_mov)
+        mov_tasa = factor_conversion(moneda_cta, condominio.moneda_base, fecha_mov).quantize(Decimal("0.000001"))
+
     mov = MovimientoCuenta.objects.create(
         condominio=condominio,
         cuenta=cuenta,
         tipo=tipo,
-        moneda_original=moneda_original,
-        monto_original=monto_orig,
-        tasa_aplicada=tasa,
+        moneda_original=mov_moneda,
+        monto_original=mov_monto,
+        tasa_aplicada=mov_tasa,
         monto_equivalente_base=monto_base,
         fecha=fecha_mov,
         concepto=concepto.strip(),
@@ -282,6 +311,15 @@ def anular_movimiento_cuenta(
         raise ServicioError("Movimiento no encontrado en este condominio.")
     if mov.estado == MovimientoCuenta.Estado.ANULADO:
         raise ServicioError("Este movimiento ya fue anulado.")
+
+    if mov.pago_id and mov.pago.estado == "aprobado":
+        raise ServicioError(
+            "Este movimiento proviene de un pago aprobado. Debes reversar el pago desde Bandeja de Conciliación."
+        )
+    if mov.facturas_proveedor.filter(estado=FacturaProveedor.Estado.PAGADA).exists():
+        raise ServicioError(
+            "Este movimiento corresponde a una factura de proveedor pagada y no puede anularse directamente."
+        )
 
     mov.estado = MovimientoCuenta.Estado.ANULADO
     mov.motivo_anulacion = motivo.strip()[:255]

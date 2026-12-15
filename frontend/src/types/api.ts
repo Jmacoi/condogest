@@ -165,9 +165,11 @@ export interface Pago {
   tasa_aplicada: string;
   monto_equivalente_base: string;
   comprobante_img_url: string | null;
-  estado: "por_validar" | "aprobado" | "rechazado";
+  estado: "por_validar" | "aprobado" | "rechazado" | "anulado";
   validado_por_email?: string | null;
   motivo_rechazo: string | null;
+  motivo_anulacion?: string | null;
+  lote_id?: string | null;
   creado_en?: string;
 }
 

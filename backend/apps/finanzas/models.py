@@ -200,6 +200,13 @@ class MovimientoFondoReserva(NoDeleteModel, TenantModel):
         on_delete=models.PROTECT,
         related_name="movimientos_fondo_reserva",
     )
+    pago = models.ForeignKey(
+        "pagos.Pago",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="movimientos_fondo_reserva",
+    )
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
 
     class Meta:

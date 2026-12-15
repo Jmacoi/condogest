@@ -106,6 +106,7 @@ export default function InmueblesPage() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editForm, setEditForm] = useState({
     estado_ocupacion: "ocupado" as EstadoOcupacion,
+    alicuota: "",
     deuda_inicial_base: "0.00",
     propietario_email: "",
     propietario_nombre: "",
@@ -317,6 +318,7 @@ export default function InmueblesPage() {
     setEditingInm(inm);
     setEditForm({
       estado_ocupacion: inm.estado_ocupacion ?? "ocupado",
+      alicuota: String(inm.alicuota ?? ""),
       deuda_inicial_base: inm.deuda_inicial_base ?? "0.00",
       propietario_email: inm.propietario_email || "",
       propietario_nombre: inm.propietario_nombre || "",
@@ -331,15 +333,16 @@ export default function InmueblesPage() {
     try {
       await api.patch(`/inmuebles/${editingInm.id}/`, {
         estado_ocupacion: editForm.estado_ocupacion,
+        ...(editForm.alicuota.trim() ? { alicuota: editForm.alicuota.trim() } : {}),
         deuda_inicial_base: editForm.deuda_inicial_base || "0.00",
         propietario_email: editForm.propietario_email.trim(),
         propietario_nombre: editForm.propietario_nombre.trim(),
       });
       setEditingInm(null);
-      setFeedback({ type: "success", text: "Estado del inmueble actualizado correctamente." });
+      setFeedback({ type: "success", text: "Inmueble actualizado correctamente." });
       await fetchInmuebles();
     } catch (err) {
-      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo actualizar el estado del inmueble.") });
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo actualizar el inmueble.") });
     } finally {
       setSavingEdit(false);
     }
@@ -940,6 +943,41 @@ export default function InmueblesPage() {
                 onChange={(e) => setEditForm({ ...editForm, deuda_inicial_base: e.target.value })}
               />
             </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <Label htmlFor="ed-alicuota" className="mb-0">
+                Alícuota (%)
+              </Label>
+              {editingInm && (
+                <span className="text-xs text-[var(--neu-text-secondary)] tabular-nums">
+                  Suma proyectada:{" "}
+                  <strong
+                    className={
+                      Math.abs(
+                        sumaAlicuotas - Number(editingInm.alicuota) + (Number(editForm.alicuota) || 0) - 100
+                      ) <= 0.001
+                        ? "text-[var(--neu-accent)]"
+                        : "text-[var(--neu-warning)]"
+                    }
+                  >
+                    {(sumaAlicuotas - Number(editingInm.alicuota) + (Number(editForm.alicuota) || 0)).toFixed(5)}%
+                  </strong>
+                </span>
+              )}
+            </div>
+            <Input
+              id="ed-alicuota"
+              type="number"
+              step="0.00001"
+              min="0.00001"
+              max="100"
+              required
+              value={editForm.alicuota}
+              onChange={(e) => setEditForm({ ...editForm, alicuota: e.target.value })}
+              placeholder="Ej. 12.50000"
+            />
           </div>
 
           {editForm.estado_ocupacion === "sin_inquilino" && editingInm?.propietario_email && (

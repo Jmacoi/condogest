@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -25,6 +27,7 @@ class Pago(NoDeleteModel, TenantModel):
         POR_VALIDAR = "por_validar"
         APROBADO = "aprobado"
         RECHAZADO = "rechazado"
+        ANULADO = "anulado"
 
     inmueble = models.ForeignKey("condominios.Inmueble", on_delete=models.PROTECT, related_name="pagos")
     usuario_reporta = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
@@ -41,7 +44,15 @@ class Pago(NoDeleteModel, TenantModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     motivo_rechazo = models.TextField(null=True, blank=True)
+    motivo_anulacion = models.TextField(null=True, blank=True)
     idempotency_key = models.UUIDField(null=True, blank=True)
+    lote_id = models.UUIDField(null=True, blank=True, db_index=True)
+    deuda_inicial_aplicada_base = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    excedente_saldo_favor_base = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
 
     class Meta:
         constraints = [
@@ -52,8 +63,15 @@ class Pago(NoDeleteModel, TenantModel):
             ),
             models.UniqueConstraint(
                 fields=["condominio", "metodo", "referencia"],
-                condition=Q(referencia__gt="") & ~Q(estado="rechazado"),
+                condition=Q(referencia__gt="")
+                & Q(lote_id__isnull=True)
+                & ~Q(estado__in=["rechazado", "anulado"]),
                 name="uniq_pago_referencia_activa",
+            ),
+            models.UniqueConstraint(
+                fields=["condominio", "lote_id", "inmueble"],
+                condition=Q(lote_id__isnull=False) & ~Q(estado__in=["rechazado", "anulado"]),
+                name="uniq_pago_lote_inmueble_activo",
             ),
         ]
 

@@ -19,6 +19,8 @@ import {
   Wallet,
   Users,
   Wrench,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
@@ -69,8 +71,9 @@ export default function PortalResidentePage() {
   const [tab, setTab] = useState<"avisos" | "pagos">("avisos");
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  // Modal Reportar Pago + Timer Anti-Duplicados e Idempotency-Key
+  // Modal Reportar Pago + Pago Múltiple / Multi-Inmueble + Timer Anti-Duplicados
   const [pagoOpen, setPagoOpen] = useState(false);
+  const [pagoModo, setPagoModo] = useState<"unico" | "multi_inmueble" | "varios_pagos">("unico");
   const [submittingPago, setSubmittingPago] = useState(false);
   const [pagoInmueble, setPagoInmueble] = useState("");
   const [pagoMetodo, setPagoMetodo] = useState<MetodoPago>("pago_movil");
@@ -78,6 +81,10 @@ export default function PortalResidentePage() {
   const [pagoFecha, setPagoFecha] = useState(() => new Date().toISOString().slice(0, 10));
   const [pagoReferencia, setPagoReferencia] = useState("");
   const [pagoComprobante, setPagoComprobante] = useState<File | null>(null);
+  const [multiMontos, setMultiMontos] = useState<Record<string, { activo: boolean; monto: string }>>({});
+  const [variosPagos, setVariosPagos] = useState<
+    Array<{ id: string; inmueble: string; metodo: MetodoPago; monto: string; referencia: string; fecha_pago: string }>
+  >([]);
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
   const [cooldownLeft, setCooldownLeft] = useState<number>(0);
   const [pagoModalError, setPagoModalError] = useState<string | null>(null);
@@ -222,40 +229,140 @@ export default function PortalResidentePage() {
   const monedaOriginal = METODO_MONEDA[pagoMetodo];
   const base = data?.moneda_base ?? "USD";
 
+  const multiTotalOriginal = useMemo(() => {
+    return Object.values(multiMontos).reduce(
+      (acc, item) => acc + (item.activo ? Number(item.monto) || 0 : 0),
+      0
+    );
+  }, [multiMontos]);
+
   const estimado = useMemo(() => {
     if (!data) return null;
-    return estimarEquivalenteBase(pagoMonto, monedaOriginal, data.moneda_base, data.tasas);
-  }, [pagoMonto, monedaOriginal, data]);
+    const montoCalc = pagoModo === "multi_inmueble" ? String(multiTotalOriginal) : pagoMonto;
+    return estimarEquivalenteBase(montoCalc, monedaOriginal, data.moneda_base, data.tasas);
+  }, [pagoMonto, multiTotalOriginal, pagoModo, monedaOriginal, data]);
+
+  function abrirModalPago() {
+    setIdempotencyKey(generarUuid());
+    setPagoModalError(null);
+    setPagoModo("unico");
+    const hoy = new Date().toISOString().slice(0, 10);
+    if (data && data.inmuebles.length > 0) {
+      const initMulti: Record<string, { activo: boolean; monto: string }> = {};
+      data.inmuebles.forEach((i) => {
+        const deuda = Number(i.deuda_base);
+        initMulti[i.id] = { activo: true, monto: deuda > 0 ? deuda.toFixed(2) : "" };
+      });
+      setMultiMontos(initMulti);
+      setVariosPagos([
+        {
+          id: generarUuid(),
+          inmueble: data.inmuebles[0].id,
+          metodo: "pago_movil",
+          monto: "",
+          referencia: "",
+          fecha_pago: hoy,
+        },
+        {
+          id: generarUuid(),
+          inmueble: data.inmuebles[1]?.id ?? data.inmuebles[0].id,
+          metodo: "pago_movil",
+          monto: "",
+          referencia: "",
+          fecha_pago: hoy,
+        },
+      ]);
+    }
+    setPagoOpen(true);
+  }
 
   async function handleReportarPago(e: React.FormEvent) {
     e.preventDefault();
-    if (!pagoInmueble || cooldownLeft > 0 || submittingPago) return;
+    if (cooldownLeft > 0 || submittingPago) return;
     setSubmittingPago(true);
     setPagoModalError(null);
-    const keyToUse = idempotencyKey || generarUuid();
-    setIdempotencyKey(keyToUse);
     try {
-      const fd = new FormData();
-      fd.append("inmueble", pagoInmueble);
-      fd.append("fecha_pago", pagoFecha);
-      fd.append("metodo", pagoMetodo);
-      fd.append("moneda_original", monedaOriginal);
-      fd.append("monto_original", pagoMonto);
-      fd.append("referencia", pagoReferencia.trim());
-      if (pagoComprobante) {
-        fd.append("comprobante", pagoComprobante);
+      let cooldownHeader = 60;
+      let cantidadCreados = 1;
+
+      if (pagoModo === "unico") {
+        if (!pagoInmueble) return;
+        const keyToUse = idempotencyKey || generarUuid();
+        setIdempotencyKey(keyToUse);
+        const fd = new FormData();
+        fd.append("inmueble", pagoInmueble);
+        fd.append("fecha_pago", pagoFecha);
+        fd.append("metodo", pagoMetodo);
+        fd.append("moneda_original", monedaOriginal);
+        fd.append("monto_original", pagoMonto);
+        fd.append("referencia", pagoReferencia.trim());
+        if (pagoComprobante) {
+          fd.append("comprobante", pagoComprobante);
+        }
+        const res = await api.post("/pagos/", fd, {
+          headers: { "Idempotency-Key": keyToUse },
+        });
+        cooldownHeader = Number(res.headers["x-pago-cooldown"] ?? 60);
+      } else if (pagoModo === "multi_inmueble") {
+        const seleccionados = Object.entries(multiMontos)
+          .filter(([, cfg]) => cfg.activo && Number(cfg.monto) > 0)
+          .map(([inmId, cfg]) => ({
+            inmueble: inmId,
+            fecha_pago: pagoFecha,
+            metodo: pagoMetodo,
+            moneda_original: monedaOriginal,
+            monto_original: Number(cfg.monto).toFixed(2),
+            referencia: pagoReferencia.trim(),
+          }));
+        if (seleccionados.length < 2) {
+          setPagoModalError("Selecciona al menos 2 inmuebles con un monto mayor a 0.");
+          setSubmittingPago(false);
+          return;
+        }
+        const fd = new FormData();
+        fd.append("compartir_referencia", "true");
+        fd.append("pagos", JSON.stringify(seleccionados));
+        if (pagoComprobante) {
+          fd.append("comprobante", pagoComprobante);
+        }
+        const res = await api.post<{ creados: number }>("/pagos/lote/", fd);
+        cantidadCreados = res.data.creados;
+        cooldownHeader = Number(res.headers["x-pago-cooldown"] ?? 60);
+      } else {
+        const itemsValidos = variosPagos
+          .filter((row) => row.inmueble && Number(row.monto) > 0)
+          .map((row) => ({
+            inmueble: row.inmueble,
+            fecha_pago: row.fecha_pago,
+            metodo: row.metodo,
+            moneda_original: METODO_MONEDA[row.metodo],
+            monto_original: Number(row.monto).toFixed(2),
+            referencia: row.referencia.trim(),
+          }));
+        if (itemsValidos.length < 2) {
+          setPagoModalError("Agrega al menos 2 pagos con monto mayor a 0.");
+          setSubmittingPago(false);
+          return;
+        }
+        const res = await api.post<{ creados: number }>("/pagos/lote/", {
+          compartir_referencia: false,
+          pagos: itemsValidos,
+        });
+        cantidadCreados = res.data.creados;
+        cooldownHeader = Number(res.headers["x-pago-cooldown"] ?? 60);
       }
-      const res = await api.post("/pagos/", fd, {
-        headers: { "Idempotency-Key": keyToUse },
-      });
-      const cooldownHeader = Number(res.headers["x-pago-cooldown"] ?? 60);
+
       iniciarCooldown(Number.isFinite(cooldownHeader) && cooldownHeader > 0 ? cooldownHeader : 60);
       setPagoOpen(false);
       setPagoMonto("");
       setPagoReferencia("");
       setPagoComprobante(null);
       setIdempotencyKey("");
-      toast.success("Pago reportado con éxito. Queda en revisión por la administración.");
+      toast.success(
+        cantidadCreados > 1
+          ? `Se reportaron ${cantidadCreados} pagos con éxito. Quedan en revisión por la administración.`
+          : "Pago reportado con éxito. Queda en revisión por la administración."
+      );
       setSection("cuenta");
       setTab("pagos");
       await loadResumen();
@@ -390,10 +497,7 @@ export default function PortalResidentePage() {
             size="lg"
             className="mt-5 w-full font-semibold"
             disabled={cooldownLeft > 0}
-            onClick={() => {
-              setIdempotencyKey(generarUuid());
-              setPagoOpen(true);
-            }}
+            onClick={abrirModalPago}
           >
             {cooldownLeft > 0 ? (
               <>
@@ -571,10 +675,7 @@ export default function PortalResidentePage() {
                     data.inmuebles.length > 0 && cooldownLeft === 0
                       ? {
                           label: "Reportar primer pago",
-                          onClick: () => {
-                            setIdempotencyKey(generarUuid());
-                            setPagoOpen(true);
-                          },
+                          onClick: abrirModalPago,
                         }
                       : undefined
                   }
@@ -892,23 +993,41 @@ export default function PortalResidentePage() {
         </form>
       </Dialog>
 
-      {/* Modal Reportar Pago */}
+      {/* Modal Reportar Pago (Único, Multi-Inmueble 1 comprobante, o Varios Pagos) */}
       <Dialog
         open={pagoOpen}
         onClose={() => setPagoOpen(false)}
         title="Reportar Pago"
-        description="El equivalente en moneda base se calcula automáticamente con la tasa BCV oficial."
+        description="Puedes reportar un pago individual, dividir un comprobante entre tus propiedades o enviar varios pagos a la vez."
+        maxWidthClass="max-w-xl"
       >
         <form onSubmit={handleReportarPago} className="space-y-4">
+          <Tabs
+            ariaLabel="Modo de reporte de pago"
+            value={pagoModo}
+            onChange={(m) => {
+              setPagoModo(m);
+              setPagoModalError(null);
+            }}
+            fullWidth
+            items={[
+              { value: "unico", label: "Un pago" },
+              ...(data.inmuebles.length > 1
+                ? [{ value: "multi_inmueble" as const, label: "Varios inmuebles" }]
+                : []),
+              { value: "varios_pagos", label: "Varios pagos" },
+            ]}
+          />
+
           {pagoModalError && (
-            <div role="alert" className="neu-pressed flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div role="alert" className="neu-subtle flex items-start gap-2 px-3.5 py-2.5 text-xs font-medium text-[var(--neu-danger)]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{pagoModalError}</span>
             </div>
           )}
 
           {data.cuentas_bancarias && data.cuentas_bancarias.length > 0 && (
-            <div className="neu-pressed rounded-2xl p-3 space-y-1.5">
+            <div className="neu-subtle p-3 space-y-1.5">
               <p className="text-xs font-semibold text-[var(--neu-text-secondary)]">
                 Cuentas receptoras del condominio:
               </p>
@@ -930,112 +1049,294 @@ export default function PortalResidentePage() {
             </div>
           )}
 
-          {data.inmuebles.length > 1 && (
-            <div>
-              <Label htmlFor="rp-inm">Inmueble *</Label>
-              <Select id="rp-inm" value={pagoInmueble} onChange={(e) => setPagoInmueble(e.target.value)} required>
-                {data.inmuebles.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
+          {pagoModo !== "varios_pagos" ? (
+            <>
+              {pagoModo === "unico" && data.inmuebles.length > 1 && (
+                <div>
+                  <Label htmlFor="rp-inm">Inmueble *</Label>
+                  <Select id="rp-inm" value={pagoInmueble} onChange={(e) => setPagoInmueble(e.target.value)} required>
+                    {data.inmuebles.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
 
-          <div>
-            <Label htmlFor="rp-metodo">Método de Pago *</Label>
-            <Select
-              id="rp-metodo"
-              value={pagoMetodo}
-              onChange={(e) => setPagoMetodo(e.target.value as MetodoPago)}
-            >
-              {(Object.keys(METODO_LABELS) as MetodoPago[]).map((m) => (
-                <option key={m} value={m}>
-                  {METODO_LABELS[m]}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0">
-              <Label htmlFor="rp-monto">Monto ({monedaOriginal}) *</Label>
-              <Input
-                id="rp-monto"
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={pagoMonto}
-                onChange={(e) => setPagoMonto(e.target.value)}
-                placeholder="0.00"
-              />
-            </div>
-            <div className="min-w-0">
-              <Label htmlFor="rp-fecha">Fecha del Pago *</Label>
-              <Input
-                id="rp-fecha"
-                type="date"
-                required
-                value={pagoFecha}
-                onChange={(e) => setPagoFecha(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Cálculo automático en tiempo real */}
-          {estimado && (
-            <div className="neu-pressed rounded-2xl p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold text-[var(--neu-text-secondary)]">
-                  Equivalente estimado ({base}):
-                </span>
-                <span className="text-lg font-bold tabular-nums text-[var(--neu-accent)]">
-                  {formatMoney(estimado.equivalente, base)}
-                </span>
+              <div>
+                <Label htmlFor="rp-metodo">Método de Pago *</Label>
+                <Select
+                  id="rp-metodo"
+                  value={pagoMetodo}
+                  onChange={(e) => setPagoMetodo(e.target.value as MetodoPago)}
+                >
+                  {(Object.keys(METODO_LABELS) as MetodoPago[]).map((m) => (
+                    <option key={m} value={m}>
+                      {METODO_LABELS[m]}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <p className="mt-1 text-[11px] font-mono text-[var(--neu-text-secondary)]">
-                Factor BCV estimado: {estimado.tasa}
-              </p>
+
+              {pagoModo === "multi_inmueble" ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="mb-0">Inmuebles a cubrir con este comprobante ({monedaOriginal}) *</Label>
+                    <span className="text-xs font-semibold tabular-nums text-[var(--neu-accent)]">
+                      Total: {formatMoney(multiTotalOriginal, monedaOriginal)}
+                    </span>
+                  </div>
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    {data.inmuebles.map((inm) => {
+                      const entry = multiMontos[inm.id] ?? { activo: false, monto: "" };
+                      return (
+                        <div
+                          key={inm.id}
+                          className="neu-subtle flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={entry.activo}
+                              onChange={(e) =>
+                                setMultiMontos((prev) => ({
+                                  ...prev,
+                                  [inm.id]: { ...entry, activo: e.target.checked },
+                                }))
+                              }
+                              className="h-4 w-4 accent-[var(--neu-accent)]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block text-xs font-semibold text-[var(--neu-text-primary)] truncate">
+                                {inm.label}
+                              </span>
+                              <span className="block text-[11px] text-[var(--neu-text-secondary)]">
+                                Deuda: {formatMoney(inm.deuda_base, base)}
+                              </span>
+                            </span>
+                          </label>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            disabled={!entry.activo}
+                            aria-label={`Monto para ${inm.label}`}
+                            value={entry.monto}
+                            onChange={(e) =>
+                              setMultiMontos((prev) => ({
+                                ...prev,
+                                [inm.id]: { ...entry, monto: e.target.value },
+                              }))
+                            }
+                            placeholder={`Monto (${monedaOriginal})`}
+                            className="sm:w-36"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div>
+                    <Label htmlFor="rp-fecha-multi">Fecha del Pago *</Label>
+                    <Input
+                      id="rp-fecha-multi"
+                      type="date"
+                      required
+                      value={pagoFecha}
+                      onChange={(e) => setPagoFecha(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <Label htmlFor="rp-monto">Monto ({monedaOriginal}) *</Label>
+                    <Input
+                      id="rp-monto"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={pagoMonto}
+                      onChange={(e) => setPagoMonto(e.target.value)}
+                      placeholder="0.00"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <Label htmlFor="rp-fecha">Fecha del Pago *</Label>
+                    <Input
+                      id="rp-fecha"
+                      type="date"
+                      required
+                      value={pagoFecha}
+                      onChange={(e) => setPagoFecha(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Cálculo automático en tiempo real */}
+              {estimado && (
+                <div className="neu-subtle p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--neu-text-secondary)]">
+                      Equivalente estimado ({base}):
+                    </span>
+                    <span className="text-lg font-bold tabular-nums text-[var(--neu-accent)]">
+                      {formatMoney(estimado.equivalente, base)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] font-mono text-[var(--neu-text-secondary)]">
+                    Factor BCV estimado: {estimado.tasa}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <Label htmlFor="rp-ref">Número de Referencia *</Label>
+                <Input
+                  id="rp-ref"
+                  required
+                  value={pagoReferencia}
+                  onChange={(e) => setPagoReferencia(e.target.value)}
+                  placeholder="Ej. 00459821"
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="rp-file" className="flex items-center gap-1.5">
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  Captura o Comprobante (Imagen)
+                </Label>
+                <Input
+                  id="rp-file"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setPagoComprobante(e.target.files?.[0] ?? null)}
+                  className="pt-1.5"
+                />
+              </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                {variosPagos.map((row, idx) => (
+                  <div key={row.id} className="neu-subtle p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--neu-text-primary)]">Pago #{idx + 1}</span>
+                      {variosPagos.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setVariosPagos((prev) => prev.filter((r) => r.id !== row.id))}
+                          aria-label={`Quitar pago ${idx + 1}`}
+                          className="text-xs font-semibold text-[var(--neu-danger)] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <Select
+                        aria-label={`Inmueble pago ${idx + 1}`}
+                        value={row.inmueble}
+                        onChange={(e) =>
+                          setVariosPagos((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, inmueble: e.target.value } : r))
+                          )
+                        }
+                      >
+                        {data.inmuebles.map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {i.label}
+                          </option>
+                        ))}
+                      </Select>
+                      <Select
+                        aria-label={`Método pago ${idx + 1}`}
+                        value={row.metodo}
+                        onChange={(e) =>
+                          setVariosPagos((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, metodo: e.target.value as MetodoPago } : r))
+                          )
+                        }
+                      >
+                        {(Object.keys(METODO_LABELS) as MetodoPago[]).map((m) => (
+                          <option key={m} value={m}>
+                            {METODO_LABELS[m]}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        aria-label={`Monto pago ${idx + 1}`}
+                        placeholder={`Monto (${METODO_MONEDA[row.metodo]})`}
+                        value={row.monto}
+                        onChange={(e) =>
+                          setVariosPagos((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, monto: e.target.value } : r))
+                          )
+                        }
+                      />
+                      <Input
+                        required
+                        aria-label={`Referencia pago ${idx + 1}`}
+                        placeholder="Referencia *"
+                        value={row.referencia}
+                        onChange={(e) =>
+                          setVariosPagos((prev) =>
+                            prev.map((r) => (r.id === row.id ? { ...r, referencia: e.target.value } : r))
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setVariosPagos((prev) => [
+                    ...prev,
+                    {
+                      id: generarUuid(),
+                      inmueble: data.inmuebles[0]?.id ?? "",
+                      metodo: "pago_movil",
+                      monto: "",
+                      referencia: "",
+                      fecha_pago: new Date().toISOString().slice(0, 10),
+                    },
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Agregar otro pago
+              </Button>
             </div>
           )}
-
-          <div>
-            <Label htmlFor="rp-ref">Número de Referencia *</Label>
-            <Input
-              id="rp-ref"
-              required
-              value={pagoReferencia}
-              onChange={(e) => setPagoReferencia(e.target.value)}
-              placeholder="Ej. 00459821"
-            />
-          </div>
-
-          <div>
-            <Label htmlFor="rp-file" className="flex items-center gap-1.5">
-              <Upload className="h-3.5 w-3.5" />
-              Captura o Comprobante (Imagen)
-            </Label>
-            <Input
-              id="rp-file"
-              type="file"
-              accept="image/*"
-              onChange={(e) => setPagoComprobante(e.target.files?.[0] ?? null)}
-              className="pt-1.5"
-            />
-          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setPagoOpen(false)}>
               Cancelar
             </Button>
-            <Button type="submit" variant="primary" disabled={submittingPago || cooldownLeft > 0}>
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={submittingPago}
+              disabled={submittingPago || cooldownLeft > 0}
+            >
               {submittingPago
                 ? "Enviando..."
                 : cooldownLeft > 0
                   ? `Espera 00:${String(cooldownLeft).padStart(2, "0")}`
-                  : "Enviar Reporte de Pago"}
+                  : pagoModo === "unico"
+                    ? "Enviar Reporte de Pago"
+                    : "Enviar Pagos"}
             </Button>
           </div>
         </form>

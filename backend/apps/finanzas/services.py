@@ -96,8 +96,10 @@ def _aportes_gasto(gasto, inmuebles):
         pesos = [i.alicuota for i in objetivo]
         suma = sum(pesos)
         if gasto.grupo_objetivo_id is None:
-            if suma != Decimal("100"):
-                raise ServicioError(f"Las alícuotas suman {suma} y deben sumar 100 para repartir por alícuota.")
+            if abs(suma - Decimal("100")) > Decimal("0.001"):
+                raise ServicioError(
+                    f"Las alícuotas suman {suma} y deben sumar 100 (±0.001) para repartir por alícuota."
+                )
         elif suma <= Decimal("0"):
             raise ServicioError("Las alícuotas del grupo objetivo deben ser mayores a 0.")
     else:  # cuota_fija: partes iguales

@@ -1,4 +1,5 @@
 from decimal import Decimal
+import json
 import logging
 import math
 import time
@@ -23,7 +24,7 @@ from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
 from .models import Pago
-from .services import aprobar_pago, rechazar_pago, reportar_pago
+from .services import aprobar_pago, rechazar_pago, reportar_pago, reportar_pagos_lote, reversar_pago
 
 logger = logging.getLogger(__name__)
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
@@ -61,7 +62,9 @@ class PagoSerializer(serializers.ModelSerializer):
             "estado",
             "validado_por_email",
             "motivo_rechazo",
+            "motivo_anulacion",
             "idempotency_key",
+            "lote_id",
             "creado_en",
         ]
 
@@ -241,8 +244,142 @@ class RechazarPagoView(APIView):
         return Response(PagoSerializer(pago).data)
 
 
+class ReversarPagoView(APIView):
+    permission_classes = [IsValidador]
+
+    def post(self, request, pk):
+        pago = get_object_or_404(Pago.objects.filter(condominio=request.condominio), pk=pk)
+        motivo = (request.data.get("motivo") or "").strip()
+        try:
+            pago = reversar_pago(pago.id, request.user, motivo=motivo)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(PagoSerializer(pago).data)
+
+
+class PagoLoteCreateView(APIView):
+    """Permite reportar 2 o más pagos en una sola operación (multi-inmueble con 1 comprobante o varios pagos)."""
+
+    permission_classes = [IsCondominioMember]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def post(self, request):
+        raw_pagos = request.data.get("pagos")
+        if isinstance(raw_pagos, str):
+            try:
+                raw_pagos = json.loads(raw_pagos)
+            except json.JSONDecodeError:
+                return Response(
+                    {"detail": "El campo 'pagos' debe ser un JSON válido."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        if not isinstance(raw_pagos, list) or len(raw_pagos) == 0:
+            return Response(
+                {"detail": "Debes enviar una lista de al menos un pago en 'pagos'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_compartir = request.data.get("compartir_referencia", False)
+        if isinstance(raw_compartir, str):
+            compartir_referencia = raw_compartir.strip().lower() in ("true", "1", "yes", "si")
+        else:
+            compartir_referencia = bool(raw_compartir)
+
+        # Validar cada ítem con PagoCreateSerializer
+        validados = []
+        inmuebles_map: dict[str, Inmueble] = {}
+        for idx, entry in enumerate(raw_pagos, start=1):
+            ser = PagoCreateSerializer(data=entry)
+            if not ser.is_valid():
+                return Response(
+                    {"detail": f"Error en el pago #{idx}: {ser.errors}"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            v = ser.validated_data
+            inm_key = str(v["inmueble"])
+            if inm_key not in inmuebles_map:
+                inm = get_object_or_404(
+                    Inmueble.objects.filter(condominio=request.condominio), pk=v["inmueble"]
+                )
+                if request.rol not in ADMIN_ROLES and request.user.id not in (
+                    inm.propietario_id,
+                    inm.inquilino_id,
+                ):
+                    raise PermissionDenied("Solo puede reportar pagos de sus propios inmuebles.")
+                inmuebles_map[inm_key] = inm
+            validados.append({**v, "inmueble": inmuebles_map[inm_key]})
+
+        # Cooldown único por lote para residentes (admins no se bloquean)
+        cooldown_secs = int(getattr(settings, "PAGO_COOLDOWN_SECONDS", 60))
+        cooldown_key = f"pago_lote_cooldown:{request.condominio.id}:{request.user.id}"
+        if cooldown_secs > 0 and request.rol not in ADMIN_ROLES:
+            expira_en = cache.get(cooldown_key)
+            ahora = time.time()
+            if expira_en and expira_en > ahora:
+                restante = max(1, math.ceil(expira_en - ahora))
+                return Response(
+                    {
+                        "detail": f"Ya reportaste pagos recientemente. Espera {restante} segundos para evitar duplicados.",
+                        "retry_after": restante,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                    headers={"Retry-After": str(restante)},
+                )
+
+        # Comprobante compartido opcional
+        comprobante_url = None
+        archivo = request.FILES.get("comprobante")
+        if archivo is not None:
+            if archivo.size > MAX_IMG_BYTES:
+                return Response({"detail": "El comprobante supera 10 MB."}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                comprobante_url = _guardar_comprobante(request, archivo)
+            except ValidationError:
+                raise
+            except Exception:
+                logger.exception("Error subiendo comprobante de lote de pagos")
+                return Response(
+                    {"detail": "No se pudo guardar la imagen del comprobante. Intenta de nuevo."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
+        try:
+            pagos = reportar_pagos_lote(
+                condominio=request.condominio,
+                usuario=request.user,
+                items=validados,
+                compartir_referencia=compartir_referencia,
+                comprobante_img_url=comprobante_url,
+            )
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except IntegrityError:
+            return Response(
+                {"detail": "Ya existe un pago activo o aprobado con alguna de las referencias indicadas."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if cooldown_secs > 0 and request.rol not in ADMIN_ROLES:
+            cache.set(cooldown_key, time.time() + cooldown_secs, timeout=cooldown_secs)
+
+        lote_id = str(pagos[0].lote_id) if pagos and pagos[0].lote_id else None
+        resp = Response(
+            {
+                "creados": len(pagos),
+                "lote_id": lote_id,
+                "pagos": PagoSerializer(pagos, many=True).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+        if cooldown_secs > 0 and request.rol not in ADMIN_ROLES:
+            resp["X-Pago-Cooldown"] = str(cooldown_secs)
+        return resp
+
+
 urlpatterns = [
     path("pagos/", PagoListCreateView.as_view(), name="pagos-list"),
+    path("pagos/lote/", PagoLoteCreateView.as_view(), name="pagos-lote"),
     path("pagos/<uuid:pk>/aprobar/", AprobarPagoView.as_view(), name="pagos-aprobar"),
     path("pagos/<uuid:pk>/rechazar/", RechazarPagoView.as_view(), name="pagos-rechazar"),
+    path("pagos/<uuid:pk>/reversar/", ReversarPagoView.as_view(), name="pagos-reversar"),
 ]
