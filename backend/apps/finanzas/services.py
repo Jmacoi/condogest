@@ -342,3 +342,70 @@ def cerrar_periodo(periodo_id, usuario) -> dict:
         despues=resumen,
     )
     return {"periodo": periodo, **resumen}
+
+
+@transaction.atomic
+def clonar_gastos_periodo(periodo_destino_id, usuario, periodo_origen_id=None) -> dict:
+    """Clona los gastos comunes activos (alícuota/cuota_fija) del periodo anterior hacia un borrador."""
+    destino = Periodo.objects.select_for_update().select_related("condominio").get(pk=periodo_destino_id)
+    if destino.estado != Periodo.Estado.BORRADOR:
+        raise ServicioError("Solo puedes clonar gastos hacia un periodo en estado borrador.")
+
+    if periodo_origen_id:
+        origen = Periodo.objects.filter(condominio=destino.condominio, pk=periodo_origen_id).first()
+        if origen is None or origen.id == destino.id:
+            raise ServicioError("El periodo de origen seleccionado no es válido.")
+    else:
+        origen = (
+            Periodo.objects.filter(
+                condominio=destino.condominio,
+                tipo_cuota=Periodo.TipoCuota.ORDINARIA,
+            )
+            .exclude(pk=destino.id)
+            .filter(gastos__anulado=False)
+            .distinct()
+            .order_by("-anio", "-mes")
+            .first()
+        )
+        if origen is None:
+            raise ServicioError("No existe un periodo anterior con gastos activos para clonar.")
+
+    gastos_origen = list(
+        Gasto.objects.filter(periodo=origen, anulado=False)
+        .exclude(tipo_reparto=Gasto.Reparto.INDIVIDUAL)
+        .order_by("categoria", "creado_en")
+    )
+    if not gastos_origen:
+        raise ServicioError("El periodo de origen no tiene gastos comunes activos para clonar.")
+
+    creados = []
+    for g in gastos_origen:
+        creados.append(
+            Gasto.objects.create(
+                condominio=destino.condominio,
+                periodo=destino,
+                categoria=g.categoria,
+                descripcion=g.descripcion,
+                proveedor=g.proveedor,
+                monto_base=g.monto_base,
+                tipo_reparto=g.tipo_reparto,
+                grupo_objetivo=g.grupo_objetivo,
+            )
+        )
+
+    total_clonado = q2(sum((g.monto_base for g in creados), Decimal("0.00")))
+    registrar_auditoria(
+        usuario=usuario,
+        instancia=destino,
+        accion="clonar_gastos_periodo",
+        despues={
+            "origen": f"{origen.mes:02d}/{origen.anio}",
+            "cantidad": len(creados),
+            "total_base": f"{total_clonado:.2f}",
+        },
+    )
+    return {
+        "origen_label": f"{origen.mes:02d}/{origen.anio}",
+        "clonados": len(creados),
+        "total_clonado_base": f"{total_clonado:.2f}",
+    }

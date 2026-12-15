@@ -1,3 +1,4 @@
+from decimal import Decimal
 import re
 import secrets
 
@@ -6,7 +7,7 @@ from django.db import models
 from django.db.models import Q
 
 from apps.core.crypto import EncryptedCharField, EncryptedTextField
-from apps.core.models import TenantModel, TimeStampedModel
+from apps.core.models import NoDeleteModel, TenantModel, TimeStampedModel
 
 _INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -187,3 +188,36 @@ class CuentaBancariaCondominio(TenantModel):
 
     def __str__(self):
         return f"{self.banco_o_plataforma} ({self.get_tipo_display()})"
+
+
+class HistorialTitularidad(NoDeleteModel, TenantModel):
+    """Trazabilidad legal de cambios de propietario/inquilino en un inmueble con saldo de corte."""
+
+    class TipoRol(models.TextChoices):
+        PROPIETARIO = "propietario", "Propietario"
+        INQUILINO = "inquilino", "Inquilino"
+
+    inmueble = models.ForeignKey(Inmueble, on_delete=models.PROTECT, related_name="historial_titularidad")
+    tipo_rol = models.CharField(max_length=15, choices=TipoRol.choices, default=TipoRol.PROPIETARIO)
+    usuario_anterior = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    usuario_nuevo = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    deuda_corte_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    saldo_a_favor_corte_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    motivo = models.CharField(max_length=255, blank=True, default="")
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-creado_en"]
+        indexes = [models.Index(fields=["condominio", "inmueble", "-creado_en"])]

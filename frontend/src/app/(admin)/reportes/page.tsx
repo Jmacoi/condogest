@@ -142,6 +142,52 @@ export default function ReportesPage() {
         </div>
       )}
 
+      {/* Balance Mensual PDF para Asambleas */}
+      {periodos.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-[var(--neu-accent)]" aria-hidden="true" />
+                Balance Mensual / Estado de Ingresos y Egresos (PDF)
+              </CardTitle>
+              <CardDescription>
+                Informe oficial para asambleas: gastos por categoría, saldos de Tesorería, Fondo de Reserva y morosidad.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Select
+                aria-label="Seleccionar periodo para Balance PDF"
+                value={gastosPeriodo || periodos[0]?.id || ""}
+                onChange={(e) => setGastosPeriodo(e.target.value)}
+                className="w-48"
+              >
+                {periodos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {formatMonthYear(p.mes, p.anio)} ({p.estado})
+                  </option>
+                ))}
+              </Select>
+              <Button
+                variant="primary"
+                isLoading={downloading === "balance-pdf"}
+                disabled={downloading === "balance-pdf"}
+                onClick={() => {
+                  const targetId = gastosPeriodo || periodos[0]?.id;
+                  if (!targetId) return;
+                  const per = periodos.find((p) => p.id === targetId);
+                  const fname = per ? `balance-${per.anio}-${String(per.mes).padStart(2, "0")}.pdf` : "balance.pdf";
+                  void runDownload("balance-pdf", `/reportes/periodos/${targetId}/balance-pdf/`, fname);
+                }}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Descargar Balance PDF
+              </Button>
+            </div>
+          </CardHeader>
+        </Card>
+      )}
+
       {/* Reportes Excel */}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

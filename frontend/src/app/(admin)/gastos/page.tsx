@@ -11,6 +11,7 @@ import {
   AlertCircle,
   ExternalLink,
   Lock,
+  Copy,
 } from "lucide-react";
 import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
@@ -72,6 +73,7 @@ export default function GastosPeriodosPage() {
   const [confirmEmitOpen, setConfirmEmitOpen] = useState(false);
   const [confirmCerrarOpen, setConfirmCerrarOpen] = useState(false);
   const [closingPeriodo, setClosingPeriodo] = useState(false);
+  const [cloningGastos, setCloningGastos] = useState(false);
   const [anularGastoId, setAnularGastoId] = useState<string | null>(null);
   const [anulandoGasto, setAnulandoGasto] = useState(false);
 
@@ -240,6 +242,26 @@ export default function GastosPeriodosPage() {
     }
   }
 
+  async function handleClonarGastosAnterior() {
+    if (!selectedPeriodo) return;
+    setCloningGastos(true);
+    setFeedback(null);
+    try {
+      const res = await api.post<{ origen_label: string; clonados: number; total_clonado_base: string }>(
+        `/periodos/${selectedPeriodo.id}/clonar-gastos/`
+      );
+      setFeedback({
+        type: "success",
+        text: `Se clonaron ${res.data.clonados} gastos comunes desde ${res.data.origen_label} (${formatMoney(res.data.total_clonado_base, base)}).`,
+      });
+      await Promise.all([loadBase(), loadGastos(selectedPeriodoId)]);
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudieron clonar los gastos del periodo anterior.") });
+    } finally {
+      setCloningGastos(false);
+    }
+  }
+
   async function handleCerrarPeriodo() {
     if (!selectedPeriodo) return;
     setClosingPeriodo(true);
@@ -371,6 +393,17 @@ export default function GastosPeriodosPage() {
 
             {selectedPeriodo.estado === "borrador" && (
               <div className="flex flex-wrap gap-2.5">
+                {periodos.length > 1 && (
+                  <Button
+                    variant="outline"
+                    onClick={handleClonarGastosAnterior}
+                    isLoading={cloningGastos}
+                    disabled={cloningGastos || emitting}
+                  >
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                    Clonar Mes Anterior
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setGastoOpen(true)}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Registrar Gasto

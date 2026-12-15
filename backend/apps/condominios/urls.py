@@ -27,7 +27,7 @@ from apps.core.models import HistorialNotificacion
 from apps.core.money import ServicioError, q2
 from apps.core.notificaciones import _portal_url, _wrap_html, enviar_correo, enviar_correo_condominio
 from apps.finanzas.models import AvisoCobro
-from apps.finanzas.services import _ids_grupo_y_descendientes
+from apps.finanzas.services import _ids_grupo_y_descendientes, calcular_deuda_inmueble
 from apps.suscripciones.models import PlanSuscripcion, SuscripcionCondominio
 from apps.suscripciones.services import asegurar_planes_default, verificar_cupo_inmuebles
 from apps.usuarios.models import MiembroCondominio, Rol, SolicitudAccesoResidente, Usuario
@@ -38,6 +38,7 @@ from .models import (
     Condominio,
     CuentaBancariaCondominio,
     GrupoInmueble,
+    HistorialTitularidad,
     Inmueble,
     Moneda,
     generar_codigo_invitacion,
@@ -54,6 +55,11 @@ WRITE_ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR]
 class IsAdminCondominio(IsCondominioMember):
     roles = WRITE_ADMIN_ROLES
     message = "Solo administradores pueden gestionar inmuebles."
+
+
+class IsAdminOrJunta(IsCondominioMember):
+    roles = ADMIN_ROLES
+    message = "Solo administradores o Junta pueden consultar esta información."
 
 
 class GrupoInmuebleSerializer(serializers.ModelSerializer):
@@ -540,6 +546,22 @@ class InmuebleViewSet(viewsets.ReadOnlyModelViewSet):
                 return Response(
                     {"detail": "Ya existe otro inmueble con esa torre/zona e identificador en este condominio."},
                     status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Registrar Historial de Titularidad con saldo de corte si cambió el propietario
+            if (old_propietario.id if old_propietario else None) != (
+                inmueble.propietario.id if inmueble.propietario_id else None
+            ):
+                HistorialTitularidad.objects.create(
+                    condominio=request.condominio,
+                    inmueble=inmueble,
+                    tipo_rol=HistorialTitularidad.TipoRol.PROPIETARIO,
+                    usuario_anterior=old_propietario,
+                    usuario_nuevo=inmueble.propietario,
+                    deuda_corte_base=calcular_deuda_inmueble(inmueble),
+                    saldo_a_favor_corte_base=q2(inmueble.saldo_a_favor_base or Decimal("0.00")),
+                    motivo=(request.data.get("motivo_cambio_titular") or "Actualización de titularidad").strip()[:255],
+                    registrado_por=request.user,
                 )
 
             # Revocar acceso de residentes salientes si ya no poseen otras unidades en este condominio
@@ -1482,6 +1504,39 @@ router = DefaultRouter()
 router.register("condominios", CondominioViewSet, basename="condominio")
 router.register("inmuebles", InmuebleViewSet, basename="inmueble")
 router.register("grupos-inmuebles", GrupoInmuebleViewSet, basename="grupo-inmueble")
+class HistorialTitularidadListView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request, pk):
+        inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=pk)
+        items = (
+            HistorialTitularidad.objects.filter(condominio=request.condominio, inmueble=inmueble)
+            .select_related("usuario_anterior", "usuario_nuevo", "registrado_por")
+            .order_by("-creado_en")
+        )
+        data = [
+            {
+                "id": str(h.id),
+                "tipo_rol": h.tipo_rol,
+                "usuario_anterior_email": h.usuario_anterior.email if h.usuario_anterior_id else None,
+                "usuario_anterior_nombre": (
+                    h.usuario_anterior.nombre_completo or h.usuario_anterior.email
+                ) if h.usuario_anterior_id else None,
+                "usuario_nuevo_email": h.usuario_nuevo.email if h.usuario_nuevo_id else None,
+                "usuario_nuevo_nombre": (
+                    h.usuario_nuevo.nombre_completo or h.usuario_nuevo.email
+                ) if h.usuario_nuevo_id else None,
+                "deuda_corte_base": f"{h.deuda_corte_base:.2f}",
+                "saldo_a_favor_corte_base": f"{h.saldo_a_favor_corte_base:.2f}",
+                "motivo": h.motivo,
+                "registrado_por": h.registrado_por.nombre_completo or h.registrado_por.email,
+                "creado_en": h.creado_en.isoformat(),
+            }
+            for h in items
+        ]
+        return Response(data)
+
+
 urlpatterns = [
     path(
         "condominios/<uuid:pk>/regenerar-codigo/",
@@ -1507,6 +1562,11 @@ urlpatterns = [
     path("residentes/crear-directo/", CrearResidenteDirectoView.as_view(), name="residentes-crear-directo"),
     path("inmuebles/plantilla.xlsx", PlantillaInmueblesView.as_view(), name="inmuebles-plantilla"),
     path("inmuebles/importar/", ImportarInmueblesView.as_view(), name="inmuebles-importar"),
+    path(
+        "inmuebles/<uuid:pk>/historial-titularidad/",
+        HistorialTitularidadListView.as_view(),
+        name="inmuebles-historial-titularidad",
+    ),
     path("cuentas-bancarias/", CuentaBancariaListCreateView.as_view(), name="cuentas-bancarias-list"),
     path("cuentas-bancarias/<uuid:pk>/desactivar/", DesactivarCuentaBancariaView.as_view(), name="cuentas-bancarias-desactivar"),
 ] + router.urls

@@ -13,5 +13,7 @@ urlpatterns = [
     path("pagos.xlsx", views.PagosXlsxView.as_view(), name="pagos-xlsx"),
     path("inmuebles.xlsx", views.InmueblesXlsxView.as_view(), name="inmuebles-xlsx"),
     path("libro-bancos.xlsx", views.LibroBancosXlsxView.as_view(), name="libro-bancos-xlsx"),
+    path("periodos/<uuid:pk>/balance/", views.BalancePeriodoJsonView.as_view(), name="periodo-balance-json"),
+    path("periodos/<uuid:pk>/balance-pdf/", views.BalancePeriodoPdfView.as_view(), name="periodo-balance-pdf"),
 ]
 

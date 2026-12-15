@@ -25,7 +25,14 @@ from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
 from .models import Pago
-from .services import aprobar_pago, rechazar_pago, reportar_pago, reportar_pagos_lote, reversar_pago
+from .services import (
+    aprobar_pago,
+    rechazar_pago,
+    registrar_pago_directo,
+    reportar_pago,
+    reportar_pagos_lote,
+    reversar_pago,
+)
 
 logger = logging.getLogger(__name__)
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
@@ -377,9 +384,52 @@ class PagoLoteCreateView(APIView):
         return resp
 
 
+class PagoDirectoCreateView(APIView):
+    """Registra y aprueba un pago en un solo paso por administración (sin cooldown)."""
+
+    permission_classes = [IsValidador]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def post(self, request):
+        ser = PagoCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=v["inmueble"])
+        cuenta_id = (request.data.get("cuenta_id") or "").strip() or None
+
+        comprobante_url = v.get("comprobante_img_url") or None
+        archivo = request.FILES.get("comprobante")
+        if archivo is not None:
+            if archivo.size > MAX_IMG_BYTES:
+                return Response({"detail": "El comprobante supera 10 MB."}, status=status.HTTP_400_BAD_REQUEST)
+            comprobante_url = _guardar_comprobante(request, archivo)
+
+        try:
+            pago = registrar_pago_directo(
+                inmueble=inmueble,
+                usuario_admin=request.user,
+                fecha_pago=v["fecha_pago"],
+                metodo=v["metodo"],
+                moneda_original=v["moneda_original"],
+                monto_original=v["monto_original"],
+                referencia=v["referencia"].strip(),
+                comprobante_img_url=comprobante_url,
+                cuenta_id=cuenta_id,
+            )
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except IntegrityError:
+            return Response(
+                {"detail": "Ya existe un pago activo o aprobado con esa misma referencia y método de pago."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(PagoSerializer(pago).data, status=status.HTTP_201_CREATED)
+
+
 urlpatterns = [
     path("pagos/", PagoListCreateView.as_view(), name="pagos-list"),
     path("pagos/lote/", PagoLoteCreateView.as_view(), name="pagos-lote"),
+    path("pagos/directo/", PagoDirectoCreateView.as_view(), name="pagos-directo"),
     path("pagos/<uuid:pk>/aprobar/", AprobarPagoView.as_view(), name="pagos-aprobar"),
     path("pagos/<uuid:pk>/rechazar/", RechazarPagoView.as_view(), name="pagos-rechazar"),
     path("pagos/<uuid:pk>/reversar/", ReversarPagoView.as_view(), name="pagos-reversar"),

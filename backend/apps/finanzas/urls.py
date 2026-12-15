@@ -39,6 +39,7 @@ from .services import (
     anular_gasto,
     aplicar_recargo_mora_condominio,
     cerrar_periodo,
+    clonar_gastos_periodo,
     convertir_moneda,
     generar_avisos_periodo,
     obtener_tasa_ves,
@@ -250,6 +251,19 @@ class CerrarPeriodoView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class ClonarGastosPeriodoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request, pk):
+        periodo = get_object_or_404(Periodo.objects.filter(condominio=request.condominio), pk=pk)
+        origen_id = (request.data.get("periodo_origen_id") or "").strip() or None
+        try:
+            res = clonar_gastos_periodo(periodo.id, request.user, periodo_origen_id=origen_id)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(res, status=status.HTTP_201_CREATED)
 
 
 # -------------------------------------------------------------- Gastos -----
@@ -985,6 +999,7 @@ urlpatterns = [
     path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
     path("periodos/<uuid:pk>/emitir/", EmitirPeriodoView.as_view(), name="periodos-emitir"),
     path("periodos/<uuid:pk>/cerrar/", CerrarPeriodoView.as_view(), name="periodos-cerrar"),
+    path("periodos/<uuid:pk>/clonar-gastos/", ClonarGastosPeriodoView.as_view(), name="periodos-clonar-gastos"),
     path("gastos/", GastoListCreateView.as_view(), name="gastos-list"),
     path("gastos/<uuid:pk>/anular/", AnularGastoView.as_view(), name="gastos-anular"),
     path("avisos/", AvisoListView.as_view(), name="avisos-list"),

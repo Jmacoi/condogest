@@ -155,3 +155,29 @@ class LibroBancosXlsxView(APIView):
     def get(self, request):
         return _descarga(excel.libro_bancos_xlsx(request.condominio), excel.XLSX, "libro-bancos.xlsx")
 
+
+class BalancePeriodoJsonView(APIView):
+    permission_classes = [IsCondominioAdmin]
+
+    def get(self, request, pk):
+        periodo = get_object_or_404(
+            Periodo.objects.filter(condominio=request.condominio).select_related("condominio"),
+            pk=pk,
+        )
+        return Response(pdf.contexto_balance_periodo(periodo))
+
+
+class BalancePeriodoPdfView(APIView):
+    permission_classes = [IsCondominioAdmin]
+
+    def get(self, request, pk):
+        periodo = get_object_or_404(
+            Periodo.objects.filter(condominio=request.condominio).select_related("condominio"),
+            pk=pk,
+        )
+        return _descarga(
+            pdf.balance_periodo_pdf(periodo),
+            "application/pdf",
+            f"balance-{periodo.anio}-{periodo.mes:02d}.pdf",
+        )
+

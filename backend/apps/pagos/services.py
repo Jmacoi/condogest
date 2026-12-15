@@ -110,6 +110,34 @@ def reportar_pagos_lote(
     return creados
 
 
+@transaction.atomic
+def registrar_pago_directo(
+    *,
+    inmueble,
+    usuario_admin,
+    fecha_pago,
+    metodo,
+    moneda_original,
+    monto_original,
+    referencia: str = "",
+    comprobante_img_url: str | None = None,
+    cuenta_id=None,
+    notificar: bool = True,
+) -> Pago:
+    """Registra y aprueba un pago en 1 solo paso (taquilla / efectivo / banco directo), sin cooldown."""
+    pago = reportar_pago(
+        inmueble=inmueble,
+        usuario=usuario_admin,
+        fecha_pago=fecha_pago,
+        metodo=metodo,
+        moneda_original=moneda_original,
+        monto_original=monto_original,
+        referencia=(referencia or "").strip(),
+        comprobante_img_url=comprobante_img_url,
+    )
+    return aprobar_pago(pago.id, usuario_admin, notificar=notificar, cuenta_id=cuenta_id)
+
+
 def _validar_permiso(pago, usuario):
     ok = MiembroCondominio.objects.filter(
         usuario=usuario, condominio_id=pago.condominio_id, activo=True, rol__in=ROLES_VALIDADORES

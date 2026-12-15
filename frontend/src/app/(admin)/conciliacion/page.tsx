@@ -11,16 +11,17 @@ import {
   AlertCircle,
   RotateCcw,
   Landmark,
+  Plus,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatMoney, METODO_LABELS } from "@/lib/format";
-import type { CuentaBancariaCondominio, Pago } from "@/types/api";
+import { formatMoney, METODO_LABELS, METODO_MONEDA } from "@/lib/format";
+import type { CuentaBancariaCondominio, Inmueble, MetodoPago, Pago } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Label, Select, Textarea } from "@/components/ui/input";
+import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs } from "@/components/ui/tabs";
@@ -37,7 +38,18 @@ export default function ConciliacionPage() {
 
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [cuentas, setCuentas] = useState<CuentaBancariaCondominio[]>([]);
+  const [inmuebles, setInmuebles] = useState<Inmueble[]>([]);
   const [selectedCuentaId, setSelectedCuentaId] = useState<string>("");
+  const [directoOpen, setDirectoOpen] = useState(false);
+  const [savingDirecto, setSavingDirecto] = useState(false);
+  const [directoForm, setDirectoForm] = useState({
+    inmueble: "",
+    metodo: "efectivo_usd" as MetodoPago,
+    monto_original: "",
+    fecha_pago: new Date().toISOString().slice(0, 10),
+    referencia: "",
+    cuenta_id: "",
+  });
   const [filtro, setFiltro] = useState<FiltroEstado>("por_validar");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,15 +67,19 @@ export default function ConciliacionPage() {
     setLoading(true);
     try {
       const url = filtro === "todos" ? "/pagos/" : `/pagos/?estado=${filtro}`;
-      const [res, ctaRes] = await Promise.all([
+      const [res, ctaRes, inmRes] = await Promise.all([
         api.get<Pago[]>(url, { signal }),
         api.get<CuentaBancariaCondominio[]>("/cuentas-bancarias/", { signal }).catch(() => ({
           data: [] as CuentaBancariaCondominio[],
+        })),
+        api.get<Inmueble[]>("/inmuebles/", { signal }).catch(() => ({
+          data: [] as Inmueble[],
         })),
       ]);
       if (signal?.aborted) return;
       setPagos(res.data);
       setCuentas(ctaRes.data.filter((c) => c.activa));
+      setInmuebles(inmRes.data);
       setSelectedId((prev) =>
         res.data.some((p) => p.id === prev) ? prev : (res.data[0]?.id ?? null)
       );
@@ -127,6 +143,36 @@ export default function ConciliacionPage() {
     }
   }
 
+  async function handleRegistrarDirecto(e: React.FormEvent) {
+    e.preventDefault();
+    if (!directoForm.inmueble || !directoForm.monto_original) return;
+    setSavingDirecto(true);
+    setFeedback(null);
+    try {
+      await api.post("/pagos/directo/", {
+        inmueble: directoForm.inmueble,
+        metodo: directoForm.metodo,
+        moneda_original: METODO_MONEDA[directoForm.metodo],
+        monto_original: directoForm.monto_original,
+        fecha_pago: directoForm.fecha_pago,
+        referencia: directoForm.referencia.trim(),
+        ...(directoForm.cuenta_id ? { cuenta_id: directoForm.cuenta_id } : {}),
+      });
+      setDirectoOpen(false);
+      setDirectoForm((prev) => ({ ...prev, monto_original: "", referencia: "" }));
+      const msg = "Pago directo registrado, aprobado y aplicado en FIFO, Tesorería y Fondo de Reserva.";
+      setFeedback({ type: "success", text: msg });
+      toast.success(msg);
+      await loadPagos();
+    } catch (err) {
+      const msg = extractErrorMessage(err, "No se pudo registrar el pago directo.");
+      setFeedback({ type: "error", text: msg });
+      toast.error(msg);
+    } finally {
+      setSavingDirecto(false);
+    }
+  }
+
   async function handleReversar(motivo: string) {
     if (!selected) return;
     setProcessing(true);
@@ -177,18 +223,35 @@ export default function ConciliacionPage() {
           </p>
         </div>
 
-        <Tabs
-          ariaLabel="Filtrar pagos por estado"
-          value={filtro}
-          onChange={setFiltro}
-          items={[
-            { value: "por_validar", label: "Por validar" },
-            { value: "aprobado", label: "Aprobados" },
-            { value: "rechazado", label: "Rechazados" },
-            { value: "anulado", label: "Reversados" },
-            { value: "todos", label: "Todos" },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              setDirectoForm((prev) => ({
+                ...prev,
+                inmueble: prev.inmueble || inmuebles[0]?.id || "",
+                cuenta_id: prev.cuenta_id || cuentas[0]?.id || "",
+              }));
+              setDirectoOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Pago Directo
+          </Button>
+          <Tabs
+            ariaLabel="Filtrar pagos por estado"
+            value={filtro}
+            onChange={setFiltro}
+            items={[
+              { value: "por_validar", label: "Por validar" },
+              { value: "aprobado", label: "Aprobados" },
+              { value: "rechazado", label: "Rechazados" },
+              { value: "anulado", label: "Reversados" },
+              { value: "todos", label: "Todos" },
+            ]}
+          />
+        </div>
       </div>
 
       {feedback && (
@@ -497,6 +560,108 @@ export default function ConciliacionPage() {
           </div>
         </form>
       </Dialog>
+      {/* Modal Registrar Pago Directo (Taquilla / Efectivo / Banco directo) */}
+      <Dialog
+        open={directoOpen}
+        onClose={() => setDirectoOpen(false)}
+        title="Registrar Pago Directo"
+        description="Aplica el pago inmediatamente en FIFO, Tesorería y Fondo de Reserva sin pasar por revisión ni cooldown."
+      >
+        <form onSubmit={handleRegistrarDirecto} className="space-y-4">
+          <div>
+            <Label htmlFor="pd-inm">Inmueble *</Label>
+            <Select
+              id="pd-inm"
+              required
+              value={directoForm.inmueble}
+              onChange={(e) => setDirectoForm({ ...directoForm, inmueble: e.target.value })}
+            >
+              <option value="">Selecciona una unidad...</option>
+              {inmuebles.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {`${i.torre_o_zona ? `${i.torre_o_zona} ` : ""}${i.identificador}`} (Deuda: {formatMoney(i.deuda_base, base)})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="pd-metodo">Método *</Label>
+              <Select
+                id="pd-metodo"
+                value={directoForm.metodo}
+                onChange={(e) => setDirectoForm({ ...directoForm, metodo: e.target.value as MetodoPago })}
+              >
+                {(Object.keys(METODO_LABELS) as MetodoPago[]).map((m) => (
+                  <option key={m} value={m}>
+                    {METODO_LABELS[m]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="pd-fecha">Fecha *</Label>
+              <Input
+                id="pd-fecha"
+                type="date"
+                required
+                value={directoForm.fecha_pago}
+                onChange={(e) => setDirectoForm({ ...directoForm, fecha_pago: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="pd-monto">Monto ({METODO_MONEDA[directoForm.metodo]}) *</Label>
+              <Input
+                id="pd-monto"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={directoForm.monto_original}
+                onChange={(e) => setDirectoForm({ ...directoForm, monto_original: e.target.value })}
+                placeholder="0.00"
+              />
+            </div>
+            <div>
+              <Label htmlFor="pd-ref">Referencia (opcional)</Label>
+              <Input
+                id="pd-ref"
+                value={directoForm.referencia}
+                onChange={(e) => setDirectoForm({ ...directoForm, referencia: e.target.value })}
+                placeholder="Ej. TAQUILLA-01"
+              />
+            </div>
+          </div>
+          {cuentas.length > 0 && (
+            <div>
+              <Label htmlFor="pd-cuenta">Cuenta bancaria destino (Tesorería)</Label>
+              <Select
+                id="pd-cuenta"
+                value={directoForm.cuenta_id}
+                onChange={(e) => setDirectoForm({ ...directoForm, cuenta_id: e.target.value })}
+              >
+                <option value="">Automática según método</option>
+                {cuentas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.banco_o_plataforma} — {c.titular}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setDirectoOpen(false)} disabled={savingDirecto}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" isLoading={savingDirecto} disabled={savingDirecto}>
+              {savingDirecto ? "Aplicando..." : "Registrar y Aprobar"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
       <ConfirmDialog
         open={reversarOpen}
         onClose={() => setReversarOpen(false)}
