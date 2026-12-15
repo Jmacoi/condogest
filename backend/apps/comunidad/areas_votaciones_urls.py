@@ -303,19 +303,66 @@ class ReservaResolverView(APIView):
         if reserva.estado != ReservaAreaComun.Estado.PENDIENTE:
             return Response({"detail": f"La reserva ya está en estado '{reserva.estado}'."}, status=400)
 
-        reserva.estado = (
-            ReservaAreaComun.Estado.APROBADA if accion == "aprobar" else ReservaAreaComun.Estado.RECHAZADA
-        )
-        reserva.motivo_rechazo = motivo if accion == "rechazar" else ""
-        reserva.revisado_por = request.user
-        reserva.save(update_fields=["estado", "motivo_rechazo", "revisado_por", "actualizado_en"])
-        registrar_auditoria(
-            usuario=request.user,
-            instancia=reserva,
-            accion=f"reserva_{accion}",
-            despues={"estado": reserva.estado, "motivo": reserva.motivo_rechazo},
-        )
-        return Response(ReservaAreaSerializer(reserva).data)
+        gasto_generado_id = None
+        with transaction.atomic():
+            reserva.estado = (
+                ReservaAreaComun.Estado.APROBADA if accion == "aprobar" else ReservaAreaComun.Estado.RECHAZADA
+            )
+            reserva.motivo_rechazo = motivo if accion == "rechazar" else ""
+            reserva.revisado_por = request.user
+            reserva.save(update_fields=["estado", "motivo_rechazo", "revisado_por", "actualizado_en"])
+
+            # Cobro automático: si el área tiene costo > 0 y existe periodo en borrador, crear cargo individual
+            if (
+                accion == "aprobar"
+                and (reserva.area.costo_reserva_base or Decimal("0.00")) > Decimal("0.00")
+            ):
+                from apps.finanzas.models import Gasto, Periodo
+
+                periodo_id = (request.data.get("periodo_id") or "").strip() or None
+                if periodo_id:
+                    periodo = Periodo.objects.filter(
+                        condominio=request.condominio, pk=periodo_id, estado=Periodo.Estado.BORRADOR
+                    ).first()
+                else:
+                    periodo = (
+                        Periodo.objects.filter(
+                            condominio=request.condominio,
+                            estado=Periodo.Estado.BORRADOR,
+                            tipo_cuota=Periodo.TipoCuota.ORDINARIA,
+                        )
+                        .order_by("-anio", "-mes")
+                        .first()
+                    )
+                if periodo is not None:
+                    gasto = Gasto.objects.create(
+                        condominio=request.condominio,
+                        periodo=periodo,
+                        categoria=f"Reserva Área Común — {reserva.area.nombre}",
+                        proveedor=reserva.area.nombre,
+                        descripcion=(
+                            f"Reserva {reserva.fecha} ({reserva.hora_inicio:%H:%M}-{reserva.hora_fin:%H:%M}) "
+                            f"unidad {reserva.inmueble}"
+                        ),
+                        monto_base=reserva.area.costo_reserva_base,
+                        tipo_reparto=Gasto.Reparto.INDIVIDUAL,
+                        inmueble=reserva.inmueble,
+                    )
+                    gasto_generado_id = str(gasto.id)
+
+            registrar_auditoria(
+                usuario=request.user,
+                instancia=reserva,
+                accion=f"reserva_{accion}",
+                despues={
+                    "estado": reserva.estado,
+                    "motivo": reserva.motivo_rechazo,
+                    "gasto_generado_id": gasto_generado_id,
+                },
+            )
+        payload = ReservaAreaSerializer(reserva).data
+        payload["gasto_generado_id"] = gasto_generado_id
+        return Response(payload)
 
 
 # ---------------------------------------------------------- Votaciones -----

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  Lock,
 } from "lucide-react";
 import axios from "axios";
 import { api, extractErrorMessage } from "@/lib/api";
@@ -69,6 +70,8 @@ export default function GastosPeriodosPage() {
   });
   const [facturaFile, setFacturaFile] = useState<File | null>(null);
   const [confirmEmitOpen, setConfirmEmitOpen] = useState(false);
+  const [confirmCerrarOpen, setConfirmCerrarOpen] = useState(false);
+  const [closingPeriodo, setClosingPeriodo] = useState(false);
   const [anularGastoId, setAnularGastoId] = useState<string | null>(null);
   const [anulandoGasto, setAnulandoGasto] = useState(false);
 
@@ -237,6 +240,27 @@ export default function GastosPeriodosPage() {
     }
   }
 
+  async function handleCerrarPeriodo() {
+    if (!selectedPeriodo) return;
+    setClosingPeriodo(true);
+    setFeedback(null);
+    try {
+      const res = await api.post<{ recaudado_base: string; pendiente_base: string }>(
+        `/periodos/${selectedPeriodo.id}/cerrar/`
+      );
+      setConfirmCerrarOpen(false);
+      setFeedback({
+        type: "success",
+        text: `Periodo cerrado contablemente. Recaudado: ${formatMoney(res.data.recaudado_base, base)} • Pendiente: ${formatMoney(res.data.pendiente_base, base)}.`,
+      });
+      await loadBase();
+    } catch (err) {
+      setFeedback({ type: "error", text: extractErrorMessage(err, "No se pudo cerrar el periodo.") });
+    } finally {
+      setClosingPeriodo(false);
+    }
+  }
+
   const activos = gastos.filter((g) => !g.anulado);
   const totalActivos = activos.reduce((acc, g) => acc + Number(g.monto_base), 0);
 
@@ -348,7 +372,7 @@ export default function GastosPeriodosPage() {
             {selectedPeriodo.estado === "borrador" && (
               <div className="flex flex-wrap gap-2.5">
                 <Button variant="outline" onClick={() => setGastoOpen(true)}>
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Registrar Gasto
                 </Button>
                 <Button
@@ -356,10 +380,17 @@ export default function GastosPeriodosPage() {
                   onClick={() => setConfirmEmitOpen(true)}
                   disabled={emitting || activos.length === 0}
                 >
-                  <Send className="h-4 w-4" />
+                  <Send className="h-4 w-4" aria-hidden="true" />
                   {emitting ? "Emitiendo..." : "Emitir Avisos de Cobro"}
                 </Button>
               </div>
+            )}
+
+            {selectedPeriodo.estado === "emitido" && (
+              <Button variant="outline" onClick={() => setConfirmCerrarOpen(true)} disabled={closingPeriodo}>
+                <Lock className="h-4 w-4" aria-hidden="true" />
+                Cerrar Periodo
+              </Button>
             )}
           </CardHeader>
 
@@ -664,6 +695,21 @@ export default function GastosPeriodosPage() {
         confirmLabel="Emitir Avisos"
         variant="primary"
         loading={emitting}
+      />
+
+      <ConfirmDialog
+        open={confirmCerrarOpen}
+        onClose={() => setConfirmCerrarOpen(false)}
+        onConfirm={handleCerrarPeriodo}
+        title="Cerrar Periodo Contablemente"
+        description={
+          selectedPeriodo
+            ? `¿Deseas cerrar el periodo ${formatMonthYear(selectedPeriodo.mes, selectedPeriodo.anio)}? El estado cambiará a 'cerrado' y quedará congelado en auditoría.`
+            : ""
+        }
+        confirmLabel="Cerrar Periodo"
+        variant="primary"
+        loading={closingPeriodo}
       />
 
       <ConfirmDialog

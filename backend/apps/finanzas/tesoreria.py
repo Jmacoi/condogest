@@ -382,11 +382,35 @@ def registrar_movimiento_fondo_reserva(
         cuenta=cuenta,
         registrado_por=usuario,
     )
+
+    mov_cta_id = None
+    if cuenta is not None:
+        tipo_cta = (
+            MovimientoCuenta.Tipo.INGRESO
+            if tipo == MovimientoFondoReserva.Tipo.APORTE
+            else MovimientoCuenta.Tipo.EGRESO
+        )
+        mov_cta = registrar_movimiento_cuenta(
+            condominio=condominio,
+            cuenta=cuenta,
+            tipo=tipo_cta,
+            moneda_original=condominio.moneda_base,
+            monto_original=monto,
+            fecha_mov=fecha_mov,
+            concepto=f"Fondo de Reserva ({tipo}) — {concepto.strip()}",
+            usuario=usuario,
+        )
+        mov_cta_id = str(mov_cta.id)
+
     registrar_auditoria(
         usuario=usuario,
         instancia=mov,
         accion=f"fondo_reserva_{tipo}",
-        despues={"monto_base": monto, "concepto": concepto.strip()},
+        despues={
+            "monto_base": monto,
+            "concepto": concepto.strip(),
+            "movimiento_cuenta_id": mov_cta_id,
+        },
     )
     return mov
 

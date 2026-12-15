@@ -226,6 +226,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.core.tasks.notificar_morosos_diario_task",
         "schedule": crontab(hour=9, minute=0),
     },
+    "aplicar-mora-mensual-diario": {
+        "task": "apps.finanzas.tasks.aplicar_mora_mensual_task",
+        "schedule": crontab(hour=8, minute=30),
+    },
 }
 
 PAGO_COOLDOWN_SECONDS = int(os.getenv("PAGO_COOLDOWN_SECONDS", "60"))

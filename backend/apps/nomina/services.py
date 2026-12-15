@@ -3,10 +3,12 @@ from html import escape
 
 from django.db import transaction
 
+from apps.condominios.models import CuentaBancariaCondominio
 from apps.core.audit import registrar_auditoria
 from apps.core.money import ServicioError
-from apps.finanzas.models import Gasto, Periodo
+from apps.finanzas.models import Gasto, MovimientoCuenta, Periodo
 from apps.finanzas.services import convertir_moneda, factor_conversion
+from apps.finanzas.tesoreria import registrar_movimiento_cuenta
 
 from .models import Empleado, PagoNomina
 
@@ -24,6 +26,7 @@ def registrar_pago_nomina(
     monto_original,
     referencia: str = "",
     periodo_id=None,
+    cuenta_id=None,
 ) -> PagoNomina:
     if empleado.condominio_id != condominio.id:
         raise ServicioError("El empleado no pertenece a este condominio.")
@@ -67,6 +70,30 @@ def registrar_pago_nomina(
         registrado_por=usuario,
         gasto_asociado=gasto,
     )
+
+    mov_cta = None
+    if cuenta_id:
+        cuenta = (
+            CuentaBancariaCondominio.objects.select_for_update()
+            .filter(condominio=condominio, pk=cuenta_id)
+            .first()
+        )
+        if cuenta is None:
+            raise ServicioError("La cuenta bancaria seleccionada no pertenece a este condominio.")
+        mov_cta = registrar_movimiento_cuenta(
+            condominio=condominio,
+            cuenta=cuenta,
+            tipo=MovimientoCuenta.Tipo.EGRESO,
+            moneda_original=moneda_original,
+            monto_original=monto_dec,
+            fecha_mov=fecha_pago,
+            concepto=f"Nómina: {empleado.nombre_completo} — {concepto.strip()}",
+            referencia=referencia.strip(),
+            usuario=usuario,
+            gasto=gasto,
+            pago_nomina=pago,
+        )
+
     registrar_auditoria(
         usuario,
         pago,
@@ -76,6 +103,7 @@ def registrar_pago_nomina(
             "empleado": str(empleado.id),
             "monto_equivalente_base": str(equivalente),
             "gasto_asociado": str(gasto.id) if gasto else None,
+            "movimiento_cuenta_id": str(mov_cta.id) if mov_cta else None,
         },
         condominio_id=condominio.id,
     )
@@ -100,12 +128,28 @@ def anular_pago_nomina(pago_id, condominio, usuario, motivo: str = "") -> PagoNo
             pago.gasto_asociado.anulado = True
             pago.gasto_asociado.save(update_fields=["anulado", "actualizado_en"])
 
+    movs_cta = list(
+        MovimientoCuenta.objects.select_for_update().filter(
+            condominio=condominio,
+            pago_nomina=pago,
+            estado=MovimientoCuenta.Estado.ACTIVO,
+        )
+    )
+    for m in movs_cta:
+        m.estado = MovimientoCuenta.Estado.ANULADO
+        m.motivo_anulacion = f"Anulación nómina: {pago.motivo_anulacion}"[:255]
+        m.save(update_fields=["estado", "motivo_anulacion", "actualizado_en"])
+
     registrar_auditoria(
         usuario,
         pago,
         "anular_pago_nomina",
         antes,
-        {"estado": pago.estado, "motivo_anulacion": pago.motivo_anulacion},
+        {
+            "estado": pago.estado,
+            "motivo_anulacion": pago.motivo_anulacion,
+            "movimientos_tesoreria_anulados": len(movs_cta),
+        },
         condominio_id=condominio.id,
     )
     return pago

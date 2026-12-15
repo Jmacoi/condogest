@@ -34,7 +34,14 @@ from apps.usuarios.permissions import IsCondominioMember
 from .bcv import BCVCooldownError, sincronizar_tasas_bcv
 from .estadisticas import CATALOGO_WIDGETS, calcular_widgets, guardar_layout_usuario, obtener_layout_usuario
 from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
-from .services import anular_gasto, aplicar_recargo_mora_condominio, convertir_moneda, generar_avisos_periodo, obtener_tasa_ves
+from .services import (
+    anular_gasto,
+    aplicar_recargo_mora_condominio,
+    cerrar_periodo,
+    convertir_moneda,
+    generar_avisos_periodo,
+    obtener_tasa_ves,
+)
 
 ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR, Rol.JUNTA]
 WRITE_ADMIN_ROLES = [Rol.SUPERADMIN, Rol.ADMINISTRADOR]
@@ -217,6 +224,28 @@ class EmitirPeriodoView(APIView):
                 "periodo": PeriodoSerializer(periodo).data,
                 "avisos_creados": len(avisos),
                 "total_emitido_base": f"{q2(sum((a.monto_total_base for a in avisos), Decimal('0'))):.2f}",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CerrarPeriodoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request, pk):
+        periodo = get_object_or_404(Periodo.objects.filter(condominio=request.condominio), pk=pk)
+        try:
+            res = cerrar_periodo(periodo.id, request.user)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "periodo": PeriodoSerializer(res["periodo"]).data,
+                "facturado_base": res["facturado_base"],
+                "recaudado_base": res["recaudado_base"],
+                "pendiente_base": res["pendiente_base"],
+                "avisos_pagados": res["avisos_pagados"],
+                "avisos_pendientes": res["avisos_pendientes"],
             },
             status=status.HTTP_200_OK,
         )
@@ -899,6 +928,7 @@ urlpatterns = [
     path("correo/probar/", ProbarCorreoView.as_view(), name="correo-probar"),
     path("periodos/", PeriodoListCreateView.as_view(), name="periodos-list"),
     path("periodos/<uuid:pk>/emitir/", EmitirPeriodoView.as_view(), name="periodos-emitir"),
+    path("periodos/<uuid:pk>/cerrar/", CerrarPeriodoView.as_view(), name="periodos-cerrar"),
     path("gastos/", GastoListCreateView.as_view(), name="gastos-list"),
     path("gastos/<uuid:pk>/anular/", AnularGastoView.as_view(), name="gastos-anular"),
     path("avisos/", AvisoListView.as_view(), name="avisos-list"),

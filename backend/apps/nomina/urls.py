@@ -108,6 +108,7 @@ class PagoNominaCreateSerializer(serializers.Serializer):
     monto_original = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
     referencia = serializers.CharField(max_length=80, required=False, allow_blank=True, default="")
     periodo_id = serializers.UUIDField(required=False, allow_null=True)
+    cuenta_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class EmpleadoListCreateView(APIView):
@@ -160,6 +161,8 @@ class PagoNominaListCreateView(APIView):
         raw = request.data.copy()
         if raw.get("periodo_id") == "":
             raw["periodo_id"] = None
+        if raw.get("cuenta_id") == "":
+            raw["cuenta_id"] = None
         ser = PagoNominaCreateSerializer(data=raw)
         ser.is_valid(raise_exception=True)
         v = ser.validated_data
@@ -178,6 +181,7 @@ class PagoNominaListCreateView(APIView):
                 monto_original=v["monto_original"],
                 referencia=v.get("referencia", ""),
                 periodo_id=v.get("periodo_id"),
+                cuenta_id=v.get("cuenta_id"),
             )
         except ServicioError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

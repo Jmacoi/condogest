@@ -222,11 +222,17 @@ def anular_aviso(aviso_id, usuario, motivo=""):
     return aviso
 
 
-# ---------------------------------------------- Recargo de Mora Idempotente ----
+# ---------------------------------------------- Recargo de Mora Recurrente ----
 @transaction.atomic
 def aplicar_recargo_mora_condominio(condominio, usuario, fecha_ref=None) -> dict:
-    """Aplica recargo por mora de forma idempotente (máx. 1 vez por aviso vencido tras días de gracia)."""
+    """Aplica recargo mensual por mora de forma idempotente por ciclo de 30 días.
+
+    Un aviso vencido (pasados `dias_gracia_morosidad`) recibe recargo si:
+    - nunca se le ha aplicado mora (`mora_aplicada_en is None`), o
+    - han pasado al menos 30 días desde la última aplicación (`mora_aplicada_en <= hoy - 30 días`).
+    """
     from datetime import timedelta
+    from django.db.models import Q
     from apps.core.notificaciones import obtener_politica_cobranza
 
     hoy = fecha_ref or timezone.localdate()
@@ -236,14 +242,15 @@ def aplicar_recargo_mora_condominio(condominio, usuario, fecha_ref=None) -> dict
         return {"aplicados": 0, "total_recargo_base": "0.00", "tasa_mora_mensual_pct": "0.00"}
 
     fecha_corte = hoy - timedelta(days=int(politica.dias_gracia_morosidad or 0))
+    limite_ciclo_mensual = hoy - timedelta(days=30)
     avisos = (
         AvisoCobro.objects.select_for_update(of=("self",))
         .filter(
             condominio=condominio,
             estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL],
             fecha_vencimiento__lt=fecha_corte,
-            mora_aplicada_en__isnull=True,
         )
+        .filter(Q(mora_aplicada_en__isnull=True) | Q(mora_aplicada_en__lte=limite_ciclo_mensual))
         .order_by("fecha_vencimiento", "numero_recibo")
     )
 
@@ -260,7 +267,7 @@ def aplicar_recargo_mora_condominio(condominio, usuario, fecha_ref=None) -> dict
         antes_total = aviso.monto_total_base
         DetalleAvisoCobro.objects.create(
             aviso_cobro=aviso,
-            concepto=f"Recargo por mora ({tasa_pct}%)",
+            concepto=f"Recargo por mora ({tasa_pct}% — {hoy.strftime('%m/%Y')})",
             monto_correspondiente_base=recargo,
         )
         aviso.monto_recargo_mora_base = q2(aviso.monto_recargo_mora_base + recargo)
@@ -274,13 +281,14 @@ def aplicar_recargo_mora_condominio(condominio, usuario, fecha_ref=None) -> dict
                 "actualizado_en",
             ]
         )
-        registrar_auditoria(
-            usuario=usuario,
-            instancia=aviso,
-            accion="aplicar_mora",
-            antes={"monto_total_base": antes_total},
-            despues={"monto_total_base": aviso.monto_total_base, "recargo_mora": recargo},
-        )
+        if usuario is not None:
+            registrar_auditoria(
+                usuario=usuario,
+                instancia=aviso,
+                accion="aplicar_mora",
+                antes={"monto_total_base": antes_total},
+                despues={"monto_total_base": aviso.monto_total_base, "recargo_mora": recargo},
+            )
         aplicados += 1
         total_recargo = q2(total_recargo + recargo)
 
@@ -289,3 +297,48 @@ def aplicar_recargo_mora_condominio(condominio, usuario, fecha_ref=None) -> dict
         "total_recargo_base": f"{total_recargo:.2f}",
         "tasa_mora_mensual_pct": f"{tasa_pct:.2f}",
     }
+
+
+@transaction.atomic
+def cerrar_periodo(periodo_id, usuario) -> dict:
+    """Cierra contablemente un periodo EMITIDO impidiendo cambios posteriores y registrando resumen en auditoría."""
+    from django.db.models import Sum
+
+    periodo = Periodo.objects.select_for_update().select_related("condominio").get(pk=periodo_id)
+    if periodo.estado != Periodo.Estado.EMITIDO:
+        raise ServicioError(
+            f"Solo se pueden cerrar periodos emitidos (estado actual: '{periodo.estado}')."
+        )
+
+    avisos_qs = AvisoCobro.objects.filter(periodo=periodo).exclude(estado=AvisoCobro.Estado.ANULADO)
+    tot = avisos_qs.aggregate(
+        facturado=Sum("monto_total_base"),
+        recaudado=Sum("monto_pagado_base"),
+    )
+    facturado = q2(tot["facturado"] or Decimal("0.00"))
+    recaudado = q2(tot["recaudado"] or Decimal("0.00"))
+    pendiente = q2(facturado - recaudado)
+    pagados_cnt = avisos_qs.filter(estado=AvisoCobro.Estado.PAGADO).count()
+    pendientes_cnt = avisos_qs.filter(
+        estado__in=[AvisoCobro.Estado.PENDIENTE, AvisoCobro.Estado.PARCIAL]
+    ).count()
+
+    periodo.estado = Periodo.Estado.CERRADO
+    periodo.save(update_fields=["estado", "actualizado_en"])
+
+    resumen = {
+        "estado": "cerrado",
+        "facturado_base": f"{facturado:.2f}",
+        "recaudado_base": f"{recaudado:.2f}",
+        "pendiente_base": f"{pendiente:.2f}",
+        "avisos_pagados": pagados_cnt,
+        "avisos_pendientes": pendientes_cnt,
+    }
+    registrar_auditoria(
+        usuario=usuario,
+        instancia=periodo,
+        accion="cerrar_periodo",
+        antes={"estado": "emitido"},
+        despues=resumen,
+    )
+    return {"periodo": periodo, **resumen}

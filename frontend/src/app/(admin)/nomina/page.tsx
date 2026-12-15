@@ -24,6 +24,7 @@ import {
 } from "@/lib/format";
 import type {
   CargoEmpleado,
+  CuentaBancariaCondominio,
   Empleado,
   FrecuenciaPagoEmpleado,
   MetodoPago,
@@ -48,6 +49,7 @@ export default function NominaPage() {
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [pagos, setPagos] = useState<PagoNomina[]>([]);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
+  const [cuentas, setCuentas] = useState<CuentaBancariaCondominio[]>([]);
   const [tasas, setTasas] = useState<TasasSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -76,6 +78,7 @@ export default function NominaPage() {
     monto_original: "",
     referencia: "",
     periodo_id: "",
+    cuenta_id: "",
   });
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -86,16 +89,20 @@ export default function NominaPage() {
     if (!condoId) return;
     setLoading(true);
     try {
-      const [eRes, pRes, perRes, tRes] = await Promise.all([
+      const [eRes, pRes, perRes, tRes, ctaRes] = await Promise.all([
         api.get<Empleado[]>("/nomina/empleados/", { signal }),
         api.get<PagoNomina[]>("/nomina/pagos/", { signal }),
         api.get<Periodo[]>("/periodos/", { signal }),
         api.get<TasasSnapshot>("/tasas/hoy/", { signal }),
+        api.get<CuentaBancariaCondominio[]>("/cuentas-bancarias/", { signal }).catch(() => ({
+          data: [] as CuentaBancariaCondominio[],
+        })),
       ]);
       if (signal?.aborted) return;
       setEmpleados(eRes.data);
       setPagos(pRes.data);
       setPeriodos(perRes.data.filter((p) => p.estado === "borrador"));
+      setCuentas(ctaRes.data.filter((c) => c.activa));
       setTasas(tRes.data);
     } catch (err) {
       if (axios.isCancel(err) || signal?.aborted) return;
@@ -127,6 +134,7 @@ export default function NominaPage() {
       monto_original: "",
       referencia: "",
       periodo_id: periodos[0]?.id ?? "",
+      cuenta_id: cuentas[0]?.id ?? "",
     });
     setPagoOpen(true);
   }
@@ -181,6 +189,7 @@ export default function NominaPage() {
         monto_original: pagoForm.monto_original,
         referencia: pagoForm.referencia.trim(),
         ...(pagoForm.periodo_id ? { periodo_id: pagoForm.periodo_id } : {}),
+        ...(pagoForm.cuenta_id ? { cuenta_id: pagoForm.cuenta_id } : {}),
       });
       setPagoOpen(false);
       setTab("pagos");
@@ -647,6 +656,24 @@ export default function NominaPage() {
               <p className="mt-1 text-[11px] font-mono text-[var(--neu-text-secondary)]">
                 Factor BCV: {estimado.tasa}
               </p>
+            </div>
+          )}
+
+          {cuentas.length > 0 && (
+            <div>
+              <Label htmlFor="pn-cuenta">Descontar de Cuenta Bancaria / Tesorería (opcional)</Label>
+              <Select
+                id="pn-cuenta"
+                value={pagoForm.cuenta_id}
+                onChange={(e) => setPagoForm({ ...pagoForm, cuenta_id: e.target.value })}
+              >
+                <option value="">No registrar egreso en Tesorería</option>
+                {cuentas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.banco_o_plataforma} — {c.titular}
+                  </option>
+                ))}
+              </Select>
             </div>
           )}
 
