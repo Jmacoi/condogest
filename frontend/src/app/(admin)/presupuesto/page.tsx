@@ -199,8 +199,7 @@ export default function PresupuestoPage() {
               }
             />
           ) : (
-            <ResponsiveTable>
-              <table className="w-full text-sm">
+            <ResponsiveTable caption={`Presupuesto anual vs ejecutado ${anio}`}>
                 <thead>
                   <tr className="border-b border-[var(--neu-border)] text-left text-xs uppercase text-[var(--neu-text-muted)]">
                     <th className="py-3 px-3">Categoría</th>
@@ -255,7 +254,6 @@ export default function PresupuestoPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
             </ResponsiveTable>
           )}
         </CardContent>
