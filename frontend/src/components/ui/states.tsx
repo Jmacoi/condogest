@@ -8,11 +8,13 @@ interface EmptyStateProps {
   icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   title: string;
   description?: string;
-  action?: {
-    label: string;
-    onClick: () => void;
-    variant?: "primary" | "outline" | "default";
-  };
+  action?:
+    | {
+        label: string;
+        onClick: () => void;
+        variant?: "primary" | "outline" | "default";
+      }
+    | React.ReactNode;
   className?: string;
 }
 
@@ -23,6 +25,13 @@ export function EmptyState({
   action,
   className,
 }: EmptyStateProps) {
+  const isActionConfig =
+    action !== null &&
+    typeof action === "object" &&
+    !React.isValidElement(action) &&
+    "label" in action &&
+    "onClick" in action;
+
   return (
     <div
       className={cn(
@@ -37,17 +46,20 @@ export function EmptyState({
       {description && (
         <p className="mt-1 max-w-md text-xs text-[var(--neu-text-secondary)]">{description}</p>
       )}
-      {action && (
-        <Button
-          type="button"
-          size="sm"
-          variant={action.variant ?? "primary"}
-          onClick={action.onClick}
-          className="mt-4"
-        >
-          {action.label}
-        </Button>
-      )}
+      {action &&
+        (isActionConfig ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={action.variant ?? "primary"}
+            onClick={action.onClick}
+            className="mt-4"
+          >
+            {action.label}
+          </Button>
+        ) : (
+          <div className="mt-4">{action}</div>
+        ))}
     </div>
   );
 }
