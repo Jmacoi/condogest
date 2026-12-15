@@ -10,6 +10,7 @@ const badgeVariants = cva("neu-badge", {
       warning: "neu-badge--warning",
       danger: "neu-badge--danger",
       info: "neu-badge--info",
+      outline: "border border-[var(--border-interactive)] bg-transparent text-[var(--neu-text-secondary)]",
     },
   },
   defaultVariants: {
