@@ -344,7 +344,7 @@ export default function ConveniosPage() {
               <option value="">Selecciona inmueble</option>
               {inmuebles.map((i) => (
                 <option key={i.id} value={i.id}>
-                  {i.torre_o_calle ? `${i.torre_o_calle} - ` : ""}{i.identificador}
+                  {i.torre_o_zona ? `${i.torre_o_zona} - ` : ""}{i.identificador}
                 </option>
               ))}
             </Select>
