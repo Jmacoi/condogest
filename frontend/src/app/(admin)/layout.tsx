@@ -26,6 +26,8 @@ import {
   Sparkles,
   Settings2,
   UserCircle2,
+  Handshake,
+  PiggyBank,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useFocusTrap } from "@/lib/use-focus-trap";
@@ -50,6 +52,8 @@ const NAV_GROUPS = [
       { href: "/gastos", label: "Gastos y Periodos", icon: Receipt },
       { href: "/conciliacion", label: "Conciliación", icon: CheckCircle2 },
       { href: "/morosidad", label: "Cobranza Morosos", icon: MailWarning },
+      { href: "/convenios", label: "Convenios de Pago", icon: Handshake },
+      { href: "/presupuesto", label: "Presupuesto Anual", icon: PiggyBank },
       { href: "/tesoreria", label: "Tesorería y Bancos", icon: Landmark },
       { href: "/proveedores", label: "Proveedores y CxP", icon: Truck },
       { href: "/nomina", label: "Nómina y Personal", icon: Briefcase },

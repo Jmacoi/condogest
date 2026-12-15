@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Landmark,
   Plus,
+  Upload,
 } from "lucide-react";
 import axios from "axios";
 import { api, downloadProtectedFile, extractErrorMessage } from "@/lib/api";
@@ -29,6 +30,31 @@ import { EmptyState, TableSkeleton } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 
 type FiltroEstado = "por_validar" | "aprobado" | "rechazado" | "anulado" | "todos";
+
+interface ExtractoMatchRow {
+  fila: number;
+  fecha_banco: string | null;
+  referencia_banco: string;
+  descripcion_banco: string;
+  monto_banco: string;
+  estado_match: "exacta" | "probable" | "ya_aprobado" | "sin_coincidencia";
+  motivo: string;
+  pago_id: string | null;
+  inmueble_label: string | null;
+  monto_pago: string | null;
+  moneda_pago: string | null;
+  referencia_pago: string | null;
+  diferencia: string | null;
+}
+
+interface ExtractoResult {
+  total_creditos_extracto: number;
+  coincidencias_exactas: number;
+  coincidencias_probables: number;
+  ya_aprobados: number;
+  sin_coincidencia: number;
+  resultados: ExtractoMatchRow[];
+}
 
 export default function ConciliacionPage() {
   const { activeMembresia } = useAuth();
@@ -61,6 +87,15 @@ export default function ConciliacionPage() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [motivoRechazo, setMotivoRechazo] = useState("");
   const [reversarOpen, setReversarOpen] = useState(false);
+
+  // Pre-conciliación extracto bancario (Fase 5)
+  const [extractoOpen, setExtractoOpen] = useState(false);
+  const [extractoFile, setExtractoFile] = useState<File | null>(null);
+  const [extractoLoading, setExtractoLoading] = useState(false);
+  const [extractoData, setExtractoData] = useState<ExtractoResult | null>(null);
+  const [extractoSelectedIds, setExtractoSelectedIds] = useState<string[]>([]);
+  const [extractoCuentaId, setExtractoCuentaId] = useState<string>("");
+  const [approvingBatch, setApprovingBatch] = useState(false);
 
   const loadPagos = useCallback(async (signal?: AbortSignal) => {
     if (!condoId) return;
@@ -224,6 +259,20 @@ export default function ConciliacionPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setExtractoData(null);
+              setExtractoFile(null);
+              setExtractoSelectedIds([]);
+              setExtractoCuentaId(cuentas[0]?.id || "");
+              setExtractoOpen(true);
+            }}
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Importar Extracto
+          </Button>
           <Button
             size="sm"
             variant="primary"
@@ -675,6 +724,222 @@ export default function ConciliacionPage() {
         reasonLabel="Motivo del reverso"
         reasonPlaceholder="Ej. Comprobante duplicado o monto acreditado en unidad equivocada..."
       />
+
+      {/* Modal Pre-conciliación por Extracto Bancario */}
+      <Dialog
+        open={extractoOpen}
+        onClose={() => !extractoLoading && !approvingBatch && setExtractoOpen(false)}
+        title="Pre-conciliación por Extracto Bancario"
+        description="Sube un archivo CSV o Excel (.xlsx) del banco con columnas fecha, referencia, descripción y monto para emparejar pagos pendientes automáticamente."
+        maxWidth="max-w-3xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex-1 min-w-[220px]">
+              <Label htmlFor="extracto-file">Archivo de extracto (.csv o .xlsx)</Label>
+              <Input
+                id="extracto-file"
+                type="file"
+                accept=".csv,.xlsx,.txt"
+                onChange={(e) => setExtractoFile(e.target.files?.[0] ?? null)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={!extractoFile || extractoLoading}
+              isLoading={extractoLoading}
+              onClick={async () => {
+                if (!extractoFile) return;
+                setExtractoLoading(true);
+                try {
+                  const fd = new FormData();
+                  fd.append("archivo", extractoFile);
+                  const { data } = await api.post<ExtractoResult>("/conciliacion/extracto/", fd, {
+                    headers: { "Content-Type": "multipart/form-data" },
+                  });
+                  setExtractoData(data);
+                  const exactIds = data.resultados
+                    .filter((r) => r.estado_match === "exacta" && r.pago_id)
+                    .map((r) => r.pago_id as string);
+                  setExtractoSelectedIds(exactIds);
+                  toast.success(`Extracto analizado: ${data.coincidencias_exactas} coincidencias exactas.`);
+                } catch (err) {
+                  toast.error(extractErrorMessage(err, "No se pudo procesar el extracto bancario."));
+                } finally {
+                  setExtractoLoading(false);
+                }
+              }}
+            >
+              Analizar extracto
+            </Button>
+          </div>
+
+          {extractoData && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="neu-subtle rounded-xl p-3">
+                  <p className="text-xs text-[var(--neu-text-muted)]">Créditos leídos</p>
+                  <p className="text-lg font-bold tabular-nums">{extractoData.total_creditos_extracto}</p>
+                </div>
+                <div className="neu-subtle rounded-xl p-3">
+                  <p className="text-xs text-[var(--neu-text-muted)]">Exactas</p>
+                  <p className="text-lg font-bold tabular-nums text-[var(--neu-success)]">
+                    {extractoData.coincidencias_exactas}
+                  </p>
+                </div>
+                <div className="neu-subtle rounded-xl p-3">
+                  <p className="text-xs text-[var(--neu-text-muted)]">Probables</p>
+                  <p className="text-lg font-bold tabular-nums text-[var(--neu-warning)]">
+                    {extractoData.coincidencias_probables}
+                  </p>
+                </div>
+                <div className="neu-subtle rounded-xl p-3">
+                  <p className="text-xs text-[var(--neu-text-muted)]">Sin coincidencia</p>
+                  <p className="text-lg font-bold tabular-nums text-[var(--neu-text-secondary)]">
+                    {extractoData.sin_coincidencia}
+                  </p>
+                </div>
+              </div>
+
+              {cuentas.length > 0 && (
+                <div>
+                  <Label htmlFor="extracto-cuenta">Cuenta bancaria destino para aprobación masiva</Label>
+                  <Select
+                    id="extracto-cuenta"
+                    value={extractoCuentaId}
+                    onChange={(e) => setExtractoCuentaId(e.target.value)}
+                  >
+                    <option value="">Automática según método</option>
+                    {cuentas.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.banco_o_plataforma} — {c.titular}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
+              <div className="max-h-72 overflow-auto rounded-xl border border-[var(--neu-border)]">
+                <table className="w-full text-xs">
+                  <thead className="bg-[var(--neu-bg)] sticky top-0">
+                    <tr className="text-left text-[var(--neu-text-muted)] border-b border-[var(--neu-border)]">
+                      <th className="p-2.5 w-8">Sel</th>
+                      <th className="p-2.5">Ref. Banco</th>
+                      <th className="p-2.5 text-right">Monto Banco</th>
+                      <th className="p-2.5">Estado</th>
+                      <th className="p-2.5">Inmueble / Pago</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--neu-border)]">
+                    {extractoData.resultados.map((r) => {
+                      const canSelect = Boolean(r.pago_id);
+                      const checked = Boolean(r.pago_id && extractoSelectedIds.includes(r.pago_id));
+                      return (
+                        <tr key={`${r.fila}-${r.referencia_banco}`}>
+                          <td className="p-2.5">
+                            <input
+                              type="checkbox"
+                              disabled={!canSelect}
+                              checked={checked}
+                              onChange={(e) => {
+                                if (!r.pago_id) return;
+                                setExtractoSelectedIds((prev) =>
+                                  e.target.checked
+                                    ? Array.from(new Set([...prev, r.pago_id as string]))
+                                    : prev.filter((id) => id !== r.pago_id)
+                                );
+                              }}
+                              aria-label={`Seleccionar fila ${r.fila}`}
+                            />
+                          </td>
+                          <td className="p-2.5 font-mono">{r.referencia_banco || "—"}</td>
+                          <td className="p-2.5 text-right tabular-nums font-semibold">{r.monto_banco}</td>
+                          <td className="p-2.5">
+                            <Badge
+                              variant={
+                                r.estado_match === "exacta"
+                                  ? "success"
+                                  : r.estado_match === "probable"
+                                  ? "warning"
+                                  : "outline"
+                              }
+                            >
+                              {r.estado_match === "exacta"
+                                ? "Exacta"
+                                : r.estado_match === "probable"
+                                ? "Probable"
+                                : r.estado_match === "ya_aprobado"
+                                ? "Ya aprobado"
+                                : "Sin match"}
+                            </Badge>
+                          </td>
+                          <td className="p-2.5">
+                            {r.inmueble_label ? (
+                              <span>
+                                <strong>{r.inmueble_label}</strong> · {r.monto_pago} {r.moneda_pago}
+                              </span>
+                            ) : (
+                              <span className="text-[var(--neu-text-muted)]">{r.motivo}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <p className="text-xs text-[var(--neu-text-muted)]">
+                  {extractoSelectedIds.length} pago(s) seleccionados para aprobación masiva.
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setExtractoOpen(false)}
+                    disabled={approvingBatch}
+                  >
+                    Cerrar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={extractoSelectedIds.length === 0 || approvingBatch}
+                    isLoading={approvingBatch}
+                    onClick={async () => {
+                      setApprovingBatch(true);
+                      try {
+                        const { data } = await api.post<{ aprobados: number; errores: Array<{ detail: string }> }>(
+                          "/conciliacion/aprobar-lote/",
+                          {
+                            pago_ids: extractoSelectedIds,
+                            cuenta_id: extractoCuentaId || undefined,
+                          }
+                        );
+                        toast.success(
+                          `Se aprobaron ${data.aprobados} pago(s).${
+                            data.errores.length ? ` (${data.errores.length} con advertencia)` : ""
+                          }`
+                        );
+                        setExtractoOpen(false);
+                        await loadPagos();
+                      } catch (err) {
+                        toast.error(extractErrorMessage(err, "No se pudo aprobar el lote de pagos."));
+                      } finally {
+                        setApprovingBatch(false);
+                      }
+                    }}
+                  >
+                    Aprobar seleccionados ({extractoSelectedIds.length})
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -24,6 +24,7 @@ from apps.core.uploads import refrescar_url_archivo, validar_y_guardar_archivo
 from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
+from .extracto import preconciliar_extracto_bancario
 from .models import Pago
 from .services import (
     aprobar_pago,
@@ -426,6 +427,65 @@ class PagoDirectoCreateView(APIView):
         return Response(PagoSerializer(pago).data, status=status.HTTP_201_CREATED)
 
 
+class PreconciliarExtractoView(APIView):
+    """Carga un extracto bancario CSV o Excel (.xlsx) y pre-concilia contra pagos pendientes."""
+
+    permission_classes = [IsValidador]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        archivo = request.FILES.get("archivo")
+        if archivo is None:
+            return Response(
+                {"detail": "Adjunta un archivo de extracto bancario (.csv o .xlsx) en el campo 'archivo'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            resultado = preconciliar_extracto_bancario(condominio=request.condominio, archivo=archivo)
+        except ServicioError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(resultado)
+
+
+class AprobarPagosLoteView(APIView):
+    """Aprueba múltiples pagos pendientes seleccionados (por ejemplo, tras pre-conciliar un extracto)."""
+
+    permission_classes = [IsValidador]
+
+    def post(self, request):
+        pago_ids = request.data.get("pago_ids")
+        if not isinstance(pago_ids, list) or not pago_ids:
+            return Response(
+                {"detail": "Indica una lista 'pago_ids' con al menos un pago a aprobar."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(pago_ids) > 200:
+            return Response(
+                {"detail": "Máximo 200 pagos por lote de aprobación."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        cuenta_id = (request.data.get("cuenta_id") or "").strip() or None
+        aprobados = []
+        errores = []
+        for pid in pago_ids:
+            pago = Pago.objects.filter(condominio=request.condominio, pk=pid).first()
+            if not pago:
+                errores.append({"pago_id": str(pid), "detail": "Pago no encontrado en este condominio."})
+                continue
+            try:
+                res = aprobar_pago(pago.id, request.user, cuenta_id=cuenta_id)
+                aprobados.append(str(res.id))
+            except ServicioError as e:
+                errores.append({"pago_id": str(pid), "detail": str(e)})
+        return Response(
+            {
+                "aprobados": len(aprobados),
+                "aprobados_ids": aprobados,
+                "errores": errores,
+            }
+        )
+
+
 urlpatterns = [
     path("pagos/", PagoListCreateView.as_view(), name="pagos-list"),
     path("pagos/lote/", PagoLoteCreateView.as_view(), name="pagos-lote"),
@@ -433,4 +493,6 @@ urlpatterns = [
     path("pagos/<uuid:pk>/aprobar/", AprobarPagoView.as_view(), name="pagos-aprobar"),
     path("pagos/<uuid:pk>/rechazar/", RechazarPagoView.as_view(), name="pagos-rechazar"),
     path("pagos/<uuid:pk>/reversar/", ReversarPagoView.as_view(), name="pagos-reversar"),
+    path("conciliacion/extracto/", PreconciliarExtractoView.as_view(), name="conciliacion-extracto"),
+    path("conciliacion/aprobar-lote/", AprobarPagosLoteView.as_view(), name="conciliacion-aprobar-lote"),
 ]

@@ -33,8 +33,15 @@ from apps.usuarios.models import Rol
 from apps.usuarios.permissions import IsCondominioMember
 
 from .bcv import BCVCooldownError, sincronizar_tasas_bcv
+from .convenios_presupuesto import (
+    cambiar_estado_convenio,
+    crear_convenio_pago,
+    guardar_presupuesto_linea,
+    obtener_comparativo_presupuesto,
+    registrar_abono_convenio,
+)
 from .estadisticas import CATALOGO_WIDGETS, calcular_widgets, guardar_layout_usuario, obtener_layout_usuario
-from .models import AvisoCobro, DetalleAvisoCobro, Gasto, Periodo, TasaCambio
+from .models import AvisoCobro, ConvenioPago, CuotaConvenio, DetalleAvisoCobro, Gasto, Periodo, PresupuestoAnual, TasaCambio
 from .services import (
     anular_gasto,
     aplicar_recargo_mora_condominio,
@@ -991,6 +998,208 @@ class ProbarCorreoView(APIView):
         return Response({"detail": f"Correo de prueba enviado a {destino}.", "enviados": enviados})
 
 
+class CuotaConvenioSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CuotaConvenio
+        fields = [
+            "id",
+            "numero",
+            "fecha_vencimiento",
+            "monto_base",
+            "monto_pagado_base",
+            "estado",
+            "fecha_pago",
+        ]
+
+
+class ConvenioPagoSerializer(serializers.ModelSerializer):
+    inmueble_label = serializers.CharField(source="inmueble.__str__", read_only=True)
+    creado_por_email = serializers.EmailField(source="creado_por.email", read_only=True)
+    cuotas = CuotaConvenioSerializer(many=True, read_only=True)
+    total_pagado_cuotas_base = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConvenioPago
+        fields = [
+            "id",
+            "inmueble",
+            "inmueble_label",
+            "deuda_acordada_base",
+            "monto_inicial_base",
+            "num_cuotas",
+            "frecuencia_dias",
+            "fecha_inicio",
+            "estado",
+            "observaciones",
+            "creado_por_email",
+            "total_pagado_cuotas_base",
+            "cuotas",
+            "creado_en",
+        ]
+
+    def get_total_pagado_cuotas_base(self, obj) -> str:
+        total = sum((c.monto_pagado_base for c in obj.cuotas.all()), Decimal("0.00"))
+        return f"{q2(total):.2f}"
+
+
+class ConvenioPagoCreateSerializer(serializers.Serializer):
+    inmueble = serializers.UUIDField()
+    num_cuotas = serializers.IntegerField(min_value=1, max_value=60)
+    frecuencia_dias = serializers.IntegerField(min_value=7, max_value=90, default=30)
+    fecha_inicio = serializers.DateField(required=False, allow_null=True)
+    deuda_acordada_base = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
+    monto_inicial_base = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, default=Decimal("0.00")
+    )
+    observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ConvenioPagoListCreateView(APIView):
+    permission_classes = [IsCondominioMember]
+
+    def get(self, request):
+        qs = (
+            ConvenioPago.objects.filter(condominio=request.condominio)
+            .select_related("inmueble", "creado_por")
+            .prefetch_related("cuotas")
+            .order_by("-creado_en")
+        )
+        if request.rol not in ADMIN_ROLES:
+            qs = qs.filter(Q(inmueble__propietario=request.user) | Q(inmueble__inquilino=request.user))
+        estado = (request.query_params.get("estado") or "").strip()
+        if estado:
+            qs = qs.filter(estado=estado)
+        inmueble_id = (request.query_params.get("inmueble") or "").strip()
+        if inmueble_id:
+            qs = qs.filter(inmueble_id=inmueble_id)
+        return Response(ConvenioPagoSerializer(qs, many=True).data)
+
+    def post(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            raise PermissionDenied("Solo administradores pueden crear convenios de pago.")
+        ser = ConvenioPagoCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        inmueble = get_object_or_404(Inmueble.objects.filter(condominio=request.condominio), pk=v["inmueble"])
+        try:
+            convenio = crear_convenio_pago(
+                inmueble=inmueble,
+                usuario=request.user,
+                num_cuotas=v["num_cuotas"],
+                fecha_inicio=v.get("fecha_inicio"),
+                deuda_acordada_base=v.get("deuda_acordada_base"),
+                monto_inicial_base=v.get("monto_inicial_base", Decimal("0.00")),
+                frecuencia_dias=v["frecuencia_dias"],
+                observaciones=v.get("observaciones", ""),
+            )
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        convenio = (
+            ConvenioPago.objects.select_related("inmueble", "creado_por")
+            .prefetch_related("cuotas")
+            .get(pk=convenio.pk)
+        )
+        return Response(ConvenioPagoSerializer(convenio).data, status=status.HTTP_201_CREATED)
+
+
+class ConvenioPagoAbonarView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request, pk):
+        convenio = get_object_or_404(ConvenioPago.objects.filter(condominio=request.condominio), pk=pk)
+        try:
+            monto = Decimal(str(request.data.get("monto_base", "0")))
+        except Exception:
+            return Response({"detail": "Monto inválido."}, status=status.HTTP_400_BAD_REQUEST)
+        fecha_raw = request.data.get("fecha_pago")
+        fecha = date.fromisoformat(fecha_raw) if fecha_raw else None
+        metodo = (request.data.get("metodo") or "").strip() or None
+        referencia = (request.data.get("referencia") or "").strip()
+        cuenta_id = (request.data.get("cuenta_id") or "").strip() or None
+        registrar_pago_contable = bool(request.data.get("registrar_pago_contable", bool(metodo)))
+        try:
+            res = registrar_abono_convenio(
+                convenio=convenio,
+                usuario=request.user,
+                monto_base=monto,
+                fecha_pago=fecha,
+                metodo=metodo,
+                referencia=referencia,
+                cuenta_id=cuenta_id,
+                registrar_pago_contable=registrar_pago_contable,
+            )
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        conv_refreshed = (
+            ConvenioPago.objects.select_related("inmueble", "creado_por")
+            .prefetch_related("cuotas")
+            .get(pk=convenio.pk)
+        )
+        return Response(
+            {
+                "convenio": ConvenioPagoSerializer(conv_refreshed).data,
+                "cuotas_afectadas": res["cuotas_afectadas"],
+                "pago_id": res["pago_id"],
+                "excedente_no_aplicado_base": res["excedente_no_aplicado_base"],
+            }
+        )
+
+
+class ConvenioPagoEstadoView(APIView):
+    permission_classes = [IsAdminWrite]
+
+    def post(self, request, pk):
+        convenio = get_object_or_404(ConvenioPago.objects.filter(condominio=request.condominio), pk=pk)
+        nuevo_estado = (request.data.get("estado") or "").strip()
+        motivo = (request.data.get("motivo") or "").strip()
+        try:
+            cambiar_estado_convenio(convenio=convenio, nuevo_estado=nuevo_estado, usuario=request.user, motivo=motivo)
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        conv_refreshed = (
+            ConvenioPago.objects.select_related("inmueble", "creado_por")
+            .prefetch_related("cuotas")
+            .get(pk=convenio.pk)
+        )
+        return Response(ConvenioPagoSerializer(conv_refreshed).data)
+
+
+class PresupuestoAnualView(APIView):
+    permission_classes = [IsAdminOrJunta]
+
+    def get(self, request):
+        try:
+            anio = int(request.query_params.get("anio") or timezone.localdate().year)
+        except ValueError:
+            return Response({"detail": "Año inválido."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(obtener_comparativo_presupuesto(request.condominio, anio))
+
+    def post(self, request):
+        if request.rol not in WRITE_ADMIN_ROLES:
+            raise PermissionDenied("Solo administradores pueden configurar el presupuesto anual.")
+        try:
+            anio = int(request.data.get("anio") or timezone.localdate().year)
+            monto = Decimal(str(request.data.get("monto_presupuestado_base", "0")))
+        except Exception:
+            return Response({"detail": "Año o monto presupuestado inválido."}, status=status.HTTP_400_BAD_REQUEST)
+        categoria = (request.data.get("categoria") or "").strip()
+        notas = (request.data.get("notas") or "").strip()
+        try:
+            guardar_presupuesto_linea(
+                condominio=request.condominio,
+                usuario=request.user,
+                anio=anio,
+                categoria=categoria,
+                monto_presupuestado_base=monto,
+                notas=notas,
+            )
+        except ServicioError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(obtener_comparativo_presupuesto(request.condominio, anio), status=status.HTTP_201_CREATED)
+
+
 urlpatterns = [
     path("tasas/hoy/", TasasHoyView.as_view(), name="tasas-hoy"),
     path("tasas/sincronizar/", SincronizarTasasView.as_view(), name="tasas-sincronizar"),
@@ -1003,6 +1212,10 @@ urlpatterns = [
     path("gastos/", GastoListCreateView.as_view(), name="gastos-list"),
     path("gastos/<uuid:pk>/anular/", AnularGastoView.as_view(), name="gastos-anular"),
     path("avisos/", AvisoListView.as_view(), name="avisos-list"),
+    path("convenios/", ConvenioPagoListCreateView.as_view(), name="convenios-list"),
+    path("convenios/<uuid:pk>/abonar/", ConvenioPagoAbonarView.as_view(), name="convenios-abonar"),
+    path("convenios/<uuid:pk>/estado/", ConvenioPagoEstadoView.as_view(), name="convenios-estado"),
+    path("presupuesto/", PresupuestoAnualView.as_view(), name="presupuesto-anual"),
     path("dashboard/", DashboardAdminView.as_view(), name="dashboard-admin"),
     path("estadisticas/widgets/", EstadisticasWidgetsView.as_view(), name="estadisticas-widgets"),
     path("estadisticas/preferencias/", PreferenciasDashboardView.as_view(), name="estadisticas-preferencias"),

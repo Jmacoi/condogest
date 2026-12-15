@@ -268,3 +268,66 @@ class FacturaProveedor(NoDeleteModel, TenantModel):
         indexes = [
             models.Index(fields=["condominio", "estado", "fecha_vencimiento"]),
         ]
+
+
+class ConvenioPago(NoDeleteModel, TenantModel):
+    class Estado(models.TextChoices):
+        ACTIVO = "activo", "Activo"
+        CUMPLIDO = "cumplido", "Cumplido"
+        INCUMPLIDO = "incumplido", "Incumplido"
+        CANCELADO = "cancelado", "Cancelado"
+
+    inmueble = models.ForeignKey("condominios.Inmueble", on_delete=models.PROTECT, related_name="convenios")
+    deuda_acordada_base = models.DecimalField(max_digits=12, decimal_places=2)
+    monto_inicial_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    num_cuotas = models.PositiveSmallIntegerField()
+    frecuencia_dias = models.PositiveSmallIntegerField(default=30)
+    fecha_inicio = models.DateField()
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.ACTIVO)
+    observaciones = models.TextField(blank=True, default="")
+    creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-creado_en"]
+        indexes = [
+            models.Index(fields=["condominio", "estado"]),
+            models.Index(fields=["inmueble", "estado"]),
+        ]
+
+
+class CuotaConvenio(NoDeleteModel, TenantModel):
+    class Estado(models.TextChoices):
+        PENDIENTE = "pendiente", "Pendiente"
+        PARCIAL = "parcial", "Parcial"
+        PAGADA = "pagada", "Pagada"
+
+    convenio = models.ForeignKey(ConvenioPago, on_delete=models.PROTECT, related_name="cuotas")
+    numero = models.PositiveSmallIntegerField()
+    fecha_vencimiento = models.DateField()
+    monto_base = models.DecimalField(max_digits=12, decimal_places=2)
+    monto_pagado_base = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PENDIENTE)
+    fecha_pago = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["numero"]
+        constraints = [
+            models.UniqueConstraint(fields=["convenio", "numero"], name="uniq_cuota_convenio_numero"),
+        ]
+
+
+class PresupuestoAnual(NoDeleteModel, TenantModel):
+    anio = models.PositiveSmallIntegerField()
+    categoria = models.CharField(max_length=80)
+    monto_presupuestado_base = models.DecimalField(max_digits=12, decimal_places=2)
+    notas = models.CharField(max_length=255, blank=True, default="")
+    creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-anio", "categoria"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["condominio", "anio", "categoria"],
+                name="uniq_presupuesto_condo_anio_cat",
+            ),
+        ]
