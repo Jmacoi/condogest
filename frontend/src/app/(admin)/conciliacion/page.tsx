@@ -731,7 +731,7 @@ export default function ConciliacionPage() {
         onClose={() => !extractoLoading && !approvingBatch && setExtractoOpen(false)}
         title="Pre-conciliación por Extracto Bancario"
         description="Sube un archivo CSV o Excel (.xlsx) del banco con columnas fecha, referencia, descripción y monto para emparejar pagos pendientes automáticamente."
-        maxWidth="max-w-3xl"
+        maxWidthClass="max-w-3xl"
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
