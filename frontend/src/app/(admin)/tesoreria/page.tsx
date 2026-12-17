@@ -388,7 +388,7 @@ export default function TesoreriaPage() {
                       <p className="font-semibold text-sm text-[var(--neu-text-primary)] truncate">
                         {cta.banco_o_plataforma}
                       </p>
-                      <Badge variant={cta.activa ? "info" : "default"} className="shrink-0 text-[10px]">
+                      <Badge variant={cta.activa ? "info" : "default"} className="shrink-0 text-[11px]">
                         {cta.moneda_cuenta}
                       </Badge>
                     </div>

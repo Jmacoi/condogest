@@ -350,7 +350,7 @@ export default function GastosPeriodosPage() {
               </div>
               {p.tipo_cuota === "extraordinaria" && (
                 <div className="mt-1.5 flex items-center gap-1.5">
-                  <Badge variant="info" className="text-[10px]">
+                  <Badge variant="info" className="text-[11px]">
                     Extraordinaria
                   </Badge>
                   {p.titulo && (

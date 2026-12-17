@@ -179,7 +179,7 @@ export function MantenimientoAdminTab() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold text-[var(--neu-text-primary)]">{t.titulo}</p>
-                        <Badge variant={PRIORIDAD_VARIANT[t.prioridad]} className="text-[10px] uppercase">
+                        <Badge variant={PRIORIDAD_VARIANT[t.prioridad]} className="text-[11px] uppercase">
                           {t.prioridad}
                         </Badge>
                         <Badge variant={t.estado === "resuelto" || t.estado === "cerrado" ? "success" : "warning"}>
@@ -438,7 +438,7 @@ export function DocumentosAdminTab() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-[var(--neu-text-primary)]">{d.titulo}</p>
-                      <Badge variant="info" className="text-[10px]">
+                      <Badge variant="info" className="text-[11px]">
                         {d.categoria_label}
                       </Badge>
                     </div>

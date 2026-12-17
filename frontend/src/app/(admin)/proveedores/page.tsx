@@ -517,12 +517,12 @@ export default function ProveedoresPage() {
                           <td className="hidden sm:table-cell py-3.5 pr-3 text-xs tabular-nums whitespace-nowrap">
                             <span className="text-[var(--neu-text-secondary)]">{f.fecha_vencimiento}</span>
                             {vencida && (
-                              <Badge variant="danger" className="ml-2 text-[10px]">
+                              <Badge variant="danger" className="ml-2 text-[11px]">
                                 Vencida
                               </Badge>
                             )}
                             {porVencer && (
-                              <Badge variant="warning" className="ml-2 text-[10px]">
+                              <Badge variant="warning" className="ml-2 text-[11px]">
                                 En {f.dias_para_vencer}d
                               </Badge>
                             )}
@@ -591,7 +591,7 @@ export default function ProveedoresPage() {
                     <div className="space-y-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="font-semibold text-[var(--neu-text-primary)]">{p.nombre}</p>
-                        <Badge variant={p.activo ? "success" : "default"} className="text-[10px]">
+                        <Badge variant={p.activo ? "success" : "default"} className="text-[11px]">
                           {p.activo ? "Activo" : "Inactivo"}
                         </Badge>
                       </div>

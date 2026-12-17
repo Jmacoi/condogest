@@ -166,7 +166,7 @@ export function AreasReservasAdminTab() {
                 <div key={a.id} className="neu-pressed rounded-2xl p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-[var(--neu-text-primary)]">{a.nombre}</p>
-                    <Badge variant={a.requiere_solvencia ? "warning" : "info"} className="text-[10px]">
+                    <Badge variant={a.requiere_solvencia ? "warning" : "info"} className="text-[11px]">
                       {a.requiere_solvencia ? "Exige solvencia" : "Libre"}
                     </Badge>
                   </div>
@@ -469,7 +469,7 @@ export function VotacionesAdminTab() {
                         <Badge variant={v.abierta_vigente ? "success" : "default"}>
                           {v.abierta_vigente ? "Abierta" : "Cerrada"}
                         </Badge>
-                        <Badge variant="info" className="text-[10px]">
+                        <Badge variant="info" className="text-[11px]">
                           {v.modo_conteo === "por_alicuota" ? "Por alícuota %" : "Por unidad"}
                         </Badge>
                       </div>

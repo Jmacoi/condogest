@@ -39,7 +39,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/input";
 import { TasasBcvCard } from "@/components/finanzas/tasas-bcv-card";
 
-const PIE_COLORS = ["#1f6e91", "#a4722e", "#116247", "#941e2c", "#5b6f8c", "#7a5016", "#4f8f86"];
+const PIE_COLORS_LIGHT = ["#1f6e91", "#a4722e", "#116247", "#941e2c", "#5b6f8c", "#7a5016", "#4f8f86"];
+const PIE_COLORS_DARK = ["#5ea2c1", "#dfb062", "#72e0b9", "#f89ba6", "#9fb3d1", "#f0ca86", "#7fc7bd"];
 
 function gridSpanClass(size: WidgetSize): string {
   if (size === "lg") return "lg:col-span-12";
@@ -51,6 +52,7 @@ export default function EstadisticasModularesPage() {
   const { activeMembresia } = useAuth();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
+  const PIE_COLORS = isDark ? PIE_COLORS_DARK : PIE_COLORS_LIGHT;
   const condoId = activeMembresia?.condominio.id;
 
   const [data, setData] = useState<EstadisticasResponse | null>(null);

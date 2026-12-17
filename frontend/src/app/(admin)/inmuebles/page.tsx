@@ -640,11 +640,11 @@ export default function InmueblesPage() {
                         <td className="py-3.5 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="font-semibold text-[var(--neu-text-primary)]">{inm.identificador}</p>
-                            <Badge variant="default" className="text-[10px]">
+                            <Badge variant="default" className="text-[11px]">
                               {TIPO_UNIDAD_LABELS[inm.tipo_unidad] ?? inm.tipo_unidad}
                             </Badge>
                             {sinInquilino && (
-                              <Badge variant="warning" className="text-[10px]">
+                              <Badge variant="warning" className="text-[11px]">
                                 Sin inquilino
                               </Badge>
                             )}

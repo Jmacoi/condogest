@@ -170,7 +170,7 @@ export function PortalMantenimientoDocs({ condoId, inmuebles }: Props) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold text-[var(--neu-text-primary)]">{d.titulo}</p>
-                    <Badge variant="info" className="text-[10px]">
+                    <Badge variant="info" className="text-[11px]">
                       {d.categoria_label}
                     </Badge>
                   </div>

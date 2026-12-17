@@ -220,7 +220,7 @@ export function EquipoAdminCard() {
                         {ROL_LABELS[m.rol]}
                       </Badge>
                       {m.es_usuario_actual && (
-                        <Badge variant="default" className="text-[10px]">
+                        <Badge variant="default" className="text-[11px]">
                           Tú
                         </Badge>
                       )}

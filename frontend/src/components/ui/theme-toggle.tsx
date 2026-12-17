@@ -17,7 +17,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       title={isDark ? "Modo claro" : "Modo noche"}
       className={cn("neu-button min-h-0 h-11 w-11 rounded-full p-0", className)}
     >
-      {isDark ? <Sun className="h-5 w-5 text-amber-300" /> : <Moon className="h-5 w-5" />}
+      {isDark ? <Sun className="h-5 w-5 text-[var(--neu-brass)]" /> : <Moon className="h-5 w-5" />}
     </button>
   );
 }

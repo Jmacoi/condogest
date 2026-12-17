@@ -558,7 +558,7 @@ export default function AuditoriaPage() {
                   {formatTablaLabel(selected.tabla_afectada)}
                 </p>
                 <p className="mt-0.5">
-                  <Badge variant={badgeVariantForAction(selected.accion)} className="text-[10px]">
+                  <Badge variant={badgeVariantForAction(selected.accion)} className="text-[11px]">
                     {formatActionLabel(selected.accion)}
                   </Badge>
                 </p>
