@@ -1,34 +1,51 @@
 /* ==========================================================================
-   Soft UI (Neumorphism Limpio) — Tokens & Utility Classes
-   Soporta Modo Claro (#e0e5ec) y Modo Oscuro (#292d32) con contraste WCAG AA+
+   CondoGest — Sistema Soft UI (Neumorfismo Táctil Calibrado)
+   Identidad: Piedra Cálida / Basalto Cálido + Grafito + Azul Petróleo + Latón.
+   FUENTE ÚNICA DE VERDAD de color: design-tokens.css reutiliza estos tokens.
+   Relieve "Equilibrado" (~65%): sombras cálidas y tonales, sin #FFFFFF puro.
+   Contrastes verificados: texto >= 4.5:1, bordes de control >= 3:1 (WCAG 2.1 AA).
    Las clases viven en @layer components para que las utilidades de Tailwind
    puedan sobrescribirlas cuando haga falta.
    ========================================================================== */
 
 :root {
-  /* Superficie unificada (Modo Claro) */
-  --neu-bg: #e0e5ec;
-  --neu-surface-subtle: #e7ecf2;
-  --neu-shadow-dark: #a3b1c6;
-  --neu-shadow-light: #ffffff;
-  --neu-border-subtle: rgba(255, 255, 255, 0.65);
-  --neu-border-muted: rgba(71, 85, 105, 0.16);
+  /* Material único (Modo Día: Piedra Cálida) */
+  --neu-bg: #e5e0d6;
+  --neu-surface-subtle: #dfd9ce;
+  --neu-shadow-dark: #c2bbae;
+  --neu-shadow-light: #f7f4ee;
+  --neu-border-subtle: rgba(252, 249, 242, 0.55);
+  --neu-border-muted: rgba(94, 85, 72, 0.18);
+  --neu-border: var(--neu-border-muted);
+  /* Borde de controles (botones/inputs): 3:1 sobre el material, WCAG 1.4.11 */
+  --neu-control-edge: #7d7f78;
 
-  /* Tipografía e iconos (contraste WCAG AA >= 4.5:1 sobre #e0e5ec) */
-  --neu-text-primary: #1e293b;
-  --neu-text-secondary: #475569;
-  --neu-accent: #065f46;
-  --neu-accent-hover: #044e3a;
-  --neu-primary-bg: #065f46;
-  --neu-primary-hover: #044e3a;
-  --neu-primary-fg: #ffffff;
-  --neu-danger: #be123c;
-  --neu-danger-soft: rgba(190, 18, 60, 0.1);
-  --neu-warning: #92400e;
-  --neu-warning-soft: rgba(146, 64, 14, 0.1);
-  --neu-info: #075985;
-  --neu-info-soft: rgba(7, 89, 133, 0.1);
-  --neu-success-soft: rgba(6, 95, 70, 0.1);
+  /* Tipografía (AA/AAA sobre #e5e0d6 y #dfd9ce) */
+  --neu-text-primary: #1a221e;
+  --neu-text-secondary: #48524c;
+  --neu-text-muted: #545c57;
+
+  /* Marca: Azul Petróleo. --neu-accent es la versión legible como texto/icono;
+     --neu-primary-bg es el relleno del CTA (texto claro encima >= 5:1). */
+  --neu-accent: #1a5f7d;
+  --neu-accent-hover: #144b64;
+  --neu-primary-bg: #1f6e91;
+  --neu-primary-hover: #195c7a;
+  --neu-primary-fg: #f7f4ee;
+
+  /* Acento de firma: Latón Mate (decorativo) y su versión legible como texto */
+  --neu-brass: #a4722e;
+  --neu-brass-text: #78521f;
+
+  /* Semántica financiera (el verde queda libre para "Pagado / Conciliado") */
+  --neu-success: #0f5a41;
+  --neu-success-soft: rgba(21, 115, 84, 0.13);
+  --neu-danger: #941e2c;
+  --neu-danger-soft: rgba(148, 30, 44, 0.11);
+  --neu-warning: #6f4812;
+  --neu-warning-soft: rgba(164, 114, 46, 0.15);
+  --neu-info: #1d5a85;
+  --neu-info-soft: rgba(29, 90, 133, 0.11);
 
   /* Radios concéntricos */
   --neu-radius-sm: 10px;
@@ -36,44 +53,100 @@
   --neu-radius-lg: 20px;
   --neu-radius-pill: 9999px;
 
-  /* Sombras precompuestas (suavizadas para reducir fatiga visual) */
-  --neu-elevation-sm: 3px 3px 7px var(--neu-shadow-dark),
-    -3px -3px 7px var(--neu-shadow-light);
-  --neu-elevation-md: 6px 6px 14px var(--neu-shadow-dark),
-    -6px -6px 14px var(--neu-shadow-light);
-  --neu-elevation-lg: 10px 10px 22px var(--neu-shadow-dark),
-    -10px -10px 22px var(--neu-shadow-light);
-  --neu-inset-sm: inset 3px 3px 6px var(--neu-shadow-dark),
-    inset -3px -3px 6px var(--neu-shadow-light);
-  --neu-inset-md: inset 5px 5px 10px var(--neu-shadow-dark),
-    inset -5px -5px 10px var(--neu-shadow-light);
+  /* Relieve Equilibrado (calibrado en la preview de identidad) */
+  --neu-elevation-sm: 4px 4px 9px var(--neu-shadow-dark),
+    -4px -4px 9px var(--neu-shadow-light);
+  --neu-elevation-md: 6px 6px 13px var(--neu-shadow-dark),
+    -6px -6px 13px var(--neu-shadow-light);
+  --neu-elevation-lg: 9px 9px 18px var(--neu-shadow-dark),
+    -9px -9px 18px var(--neu-shadow-light);
+  --neu-inset-sm: inset 4px 4px 8px var(--neu-shadow-dark),
+    inset -4px -4px 8px var(--neu-shadow-light);
+  --neu-inset-md: inset 6px 6px 12px var(--neu-shadow-dark),
+    inset -6px -6px 12px var(--neu-shadow-light);
 }
 
 .dark,
 [data-theme="dark"] {
-  /* Superficie unificada (Modo Oscuro) */
-  --neu-bg: #292d32;
-  --neu-surface-subtle: #30353b;
-  --neu-shadow-dark: #1b1e22;
-  --neu-shadow-light: #373c43;
-  --neu-border-subtle: rgba(255, 255, 255, 0.08);
-  --neu-border-muted: rgba(203, 213, 225, 0.14);
+  /* Material único (Modo Noche: Basalto Cálido — luminancia media para que el relieve respire) */
+  --neu-bg: #2e2c28;
+  --neu-surface-subtle: #33302c;
+  --neu-shadow-dark: #191714;
+  --neu-shadow-light: #36332e;
+  --neu-border-subtle: rgba(248, 240, 224, 0.035);
+  --neu-border-muted: rgba(232, 224, 208, 0.12);
+  --neu-control-edge: #797671;
 
-  /* Tipografía e iconos (contraste WCAG AA >= 4.5:1 sobre #292d32) */
-  --neu-text-primary: #f1f5f9;
-  --neu-text-secondary: #cbd5e1;
-  --neu-accent: #34d399;
-  --neu-accent-hover: #6ee7b7;
-  --neu-primary-bg: #10b981;
-  --neu-primary-hover: #34d399;
-  --neu-primary-fg: #052e16;
-  --neu-danger: #fb7185;
-  --neu-danger-soft: rgba(251, 113, 133, 0.14);
-  --neu-warning: #fcd34d;
-  --neu-warning-soft: rgba(252, 211, 77, 0.14);
-  --neu-info: #7dd3fc;
-  --neu-info-soft: rgba(125, 211, 252, 0.14);
-  --neu-success-soft: rgba(52, 211, 153, 0.14);
+  --neu-text-primary: #f3efe7;
+  --neu-text-secondary: #c6c0b4;
+  --neu-text-muted: #a6a094;
+
+  --neu-accent: #5ea2c1;
+  --neu-accent-hover: #86bbd3;
+  --neu-primary-bg: #27749a;
+  --neu-primary-hover: #1f6285;
+  --neu-primary-fg: #f8f5ee;
+
+  --neu-brass: #dfb062;
+  --neu-brass-text: #dfb062;
+
+  --neu-success: #72e0b9;
+  --neu-success-soft: rgba(52, 201, 152, 0.16);
+  --neu-danger: #f89ba6;
+  --neu-danger-soft: rgba(236, 108, 124, 0.17);
+  --neu-warning: #f0ca86;
+  --neu-warning-soft: rgba(228, 181, 102, 0.17);
+  --neu-info: #8cc5e8;
+  --neu-info-soft: rgba(96, 165, 210, 0.15);
+}
+
+/* Ancla estructural: Sidebar Grafito. Re-declara los tokens en un ámbito local
+   para que todo componente hijo (neu-pressed, neu-subtle, textos, acentos) herede
+   la paleta grafito sin cambiar sus clases. Las elevaciones se re-declaran porque
+   var() se resuelve donde se declara la propiedad personalizada. */
+.neu-sidebar {
+  --neu-bg: #1b1f23;
+  --neu-surface-subtle: #22272d;
+  --neu-shadow-dark: #101215;
+  --neu-shadow-light: #262c32;
+  --neu-border-subtle: rgba(235, 238, 242, 0.06);
+  --neu-border-muted: rgba(235, 238, 242, 0.12);
+  --neu-control-edge: #6b747d;
+  --neu-text-primary: #edefee;
+  --neu-text-secondary: #9aa3ac;
+  --neu-text-muted: #9aa3ac;
+  --neu-accent: #d3a45b;
+  --neu-accent-hover: #e2b772;
+  --neu-danger: #f89ba6;
+  --neu-danger-soft: rgba(236, 108, 124, 0.17);
+  --neu-info: #8cc5e8;
+  --neu-info-soft: rgba(96, 165, 210, 0.15);
+  --neu-elevation-sm: 4px 4px 9px var(--neu-shadow-dark),
+    -4px -4px 9px var(--neu-shadow-light);
+  --neu-elevation-md: 6px 6px 13px var(--neu-shadow-dark),
+    -6px -6px 13px var(--neu-shadow-light);
+  --neu-elevation-lg: 9px 9px 18px var(--neu-shadow-dark),
+    -9px -9px 18px var(--neu-shadow-light);
+  --neu-inset-sm: inset 4px 4px 8px var(--neu-shadow-dark),
+    inset -4px -4px 8px var(--neu-shadow-light);
+  --neu-inset-md: inset 6px 6px 12px var(--neu-shadow-dark),
+    inset -6px -6px 12px var(--neu-shadow-light);
+}
+
+.dark .neu-sidebar,
+[data-theme="dark"] .neu-sidebar {
+  --neu-bg: #22211f;
+  --neu-surface-subtle: #292725;
+  --neu-shadow-dark: #12110f;
+  --neu-shadow-light: #2a2825;
+  --neu-border-subtle: rgba(245, 236, 218, 0.06);
+  --neu-border-muted: rgba(245, 236, 218, 0.12);
+  --neu-control-edge: #7a766f;
+  --neu-text-primary: #f3efe7;
+  --neu-text-secondary: #aba498;
+  --neu-text-muted: #aba498;
+  --neu-accent: #dfb062;
+  --neu-accent-hover: #ecc27a;
 }
 
 @layer components {
@@ -126,7 +199,7 @@
     background-color: var(--neu-bg);
     color: var(--neu-text-primary);
     font-weight: 600;
-    border: 1px solid var(--neu-border-subtle);
+    border: 1px solid var(--neu-control-edge);
     border-radius: var(--neu-radius-md);
     box-shadow: var(--neu-elevation-sm);
     cursor: pointer;
@@ -138,7 +211,7 @@
   .neu-button:hover:not(:disabled) {
     background-color: var(--neu-surface-subtle);
     color: var(--neu-accent);
-    border-color: var(--neu-border-muted);
+    border-color: var(--neu-control-edge);
   }
 
   .neu-button:active:not(:disabled) {
@@ -206,7 +279,7 @@
     padding: 0.625rem 1rem;
     background-color: var(--neu-bg);
     color: var(--neu-text-primary);
-    border: 1px solid var(--neu-border-muted);
+    border: 1px solid var(--neu-control-edge);
     border-radius: var(--neu-radius-md);
     box-shadow: var(--neu-inset-sm);
     transition: border-color 150ms ease-out;
@@ -251,7 +324,7 @@
   }
   .neu-badge--success {
     background-color: var(--neu-success-soft);
-    color: var(--neu-accent);
+    color: var(--neu-success);
     border-color: transparent;
   }
   .neu-badge--warning {
@@ -273,6 +346,7 @@
   /* Texto con jerarquía accesible */
   .neu-text { color: var(--neu-text-primary); }
   .neu-text-muted { color: var(--neu-text-secondary); }
+  .neu-text-brass { color: var(--neu-brass-text); }
 }
 
 /* Scrollbar Neumórfico global (delgado, redondeado, sin flechas ni pista blanca) */

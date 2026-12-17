@@ -1,44 +1,45 @@
 /* ==========================================================================
-   CondoGest — Design Tokens (PropTech / FinTech · WCAG 2.1 AA/AAA)
-   Regla 60-30-10 en HSL frío (H: 215°–222°)
+   CondoGest — Alias semánticos (capa de compatibilidad)
+   La fuente única de color vive en neumorphism.css (--neu-*). Estos alias
+   existen solo para las utilidades Tailwind (@theme) y las clases .cg-* ya
+   usadas en la app, y siguen automáticamente el modo Día/Noche.
    ========================================================================== */
 
 :root {
-  /* === SUPERFICIES (60% canvas / 30% cards) === */
-  --surface-canvas: #F4F6F9;        /* hsl(216, 29%, 97%) */
-  --surface-card: #FFFFFF;          /* hsl(0, 0%, 100%)   */
-  --surface-subtle: #F8FAFC;        /* hsl(210, 40%, 98%) */
-  --border-subtle: #E2E8F0;         /* hsl(214, 32%, 91%) - solo divisores decorativos */
-  --border-interactive: #64748B;    /* hsl(215, 16%, 47%) - 4.7:1 sobre #FFFFFF (AA) */
+  /* === SUPERFICIES === */
+  --surface-canvas: var(--neu-bg);
+  --surface-card: var(--neu-bg);
+  --surface-subtle: var(--neu-surface-subtle);
+  --border-subtle: var(--neu-border-muted);
+  --border-interactive: var(--neu-control-edge);
 
   /* === TIPOGRAFÍA === */
-  --text-primary: #0F172A;          /* hsl(222, 47%, 11%) - 17.8:1 sobre #FFFFFF (AAA) */
-  --text-muted: #475569;            /* hsl(215, 19%, 35%) - 7.5:1 sobre #FFFFFF (AAA) */
-  --text-disabled: #94A3B8;         /* hsl(215, 20%, 65%) */
+  --text-primary: var(--neu-text-primary);
+  --text-muted: var(--neu-text-secondary);
+  --text-disabled: var(--neu-text-muted);
 
-  /* === MARCA Y ESTADOS (10% acento) === */
-  --accent-default: #2563EB;        /* hsl(221, 83%, 53%) - 5.1:1 con #FFFFFF (AA) */
-  --accent-hover: #1D4ED8;          /* hsl(224, 76%, 48%) */
-  --accent-active: #1E40AF;         /* hsl(224, 64%, 40%) */
-  --accent-disabled: #BFDBFE;       /* hsl(213, 97%, 87%) */
-  --accent-focus-ring: rgba(37, 99, 235, 0.35);
+  /* === MARCA (Azul Petróleo) === */
+  --accent-default: var(--neu-primary-bg);
+  --accent-hover: var(--neu-primary-hover);
+  --accent-active: var(--neu-primary-hover);
+  --accent-disabled: color-mix(in srgb, var(--neu-primary-bg) 30%, var(--neu-bg));
+  --accent-focus-ring: color-mix(in srgb, var(--neu-accent) 40%, transparent);
 
   /* === SEMÁNTICA FINANCIERA === */
-  --success-bg: #DCFCE7;            /* hsl(141, 84%, 93%) */
-  --success-text: #166534;          /* hsl(143, 64%, 24%) - 6.9:1 (AA+) */
-  --warning-bg: #FEF3C7;            /* hsl(48, 96%, 89%)  */
-  --warning-text: #92400E;          /* hsl(26, 83%, 31%)  - 7.0:1 (AAA) */
-  --danger-bg: #FEE2E2;             /* hsl(0, 93%, 94%)   */
-  --danger-text: #991B1B;           /* hsl(0, 70%, 35%)   - 7.4:1 (AAA) */
-  --info-bg: #DBEAFE;               /* hsl(214, 95%, 93%) */
-  --info-text: #1E40AF;             /* hsl(224, 64%, 40%) */
+  --success-bg: var(--neu-success-soft);
+  --success-text: var(--neu-success);
+  --warning-bg: var(--neu-warning-soft);
+  --warning-text: var(--neu-warning);
+  --danger-bg: var(--neu-danger-soft);
+  --danger-text: var(--neu-danger);
+  --info-bg: var(--neu-info-soft);
+  --info-text: var(--neu-info);
 }
 
 /* Navegación por teclado (carga rápida de pagos con Tab) */
 :focus-visible {
-  outline: 2px solid var(--accent-default);
+  outline: 2px solid var(--neu-accent);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--accent-focus-ring);
 }
 
 /* Alineación exacta de cifras en tablas multimoneda */
@@ -57,9 +58,9 @@ td.currency {
   .cg-card {
     background-color: var(--surface-card);
     color: var(--text-primary);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    border: 1px solid var(--neu-border-subtle);
+    border-radius: var(--neu-radius-md);
+    box-shadow: var(--neu-elevation-md);
   }
 
   .cg-input {
@@ -69,9 +70,10 @@ td.currency {
     background-color: var(--surface-card);
     color: var(--text-primary);
     border: 1px solid var(--border-interactive);
-    border-radius: 10px;
+    border-radius: var(--neu-radius-sm);
+    box-shadow: var(--neu-inset-sm);
     font-size: 0.875rem;
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color 150ms ease;
   }
 
   .cg-input::placeholder {
@@ -84,10 +86,9 @@ td.currency {
   }
 
   .cg-input:focus-visible {
-    border-color: var(--accent-default);
-    outline: 2px solid var(--accent-default);
-    outline-offset: 1px;
-    box-shadow: 0 0 0 4px var(--accent-focus-ring);
+    border-color: var(--neu-accent);
+    outline: 2px solid var(--neu-accent);
+    outline-offset: 2px;
   }
 
   .cg-input[aria-invalid="true"] {
@@ -108,12 +109,13 @@ td.currency {
     gap: 0.5rem;
     min-height: 42px;
     padding: 0.5rem 1.125rem;
-    border-radius: 10px;
+    border-radius: var(--neu-radius-sm);
     font-size: 0.875rem;
     font-weight: 600;
     background-color: var(--accent-default);
-    color: #FFFFFF;
+    color: var(--neu-primary-fg);
     border: 1px solid transparent;
+    box-shadow: var(--neu-elevation-sm);
     cursor: pointer;
     transition: background-color 150ms ease, transform 120ms ease;
   }
@@ -124,12 +126,14 @@ td.currency {
 
   .cg-btn-primary:active:not(:disabled) {
     background-color: var(--accent-active);
+    box-shadow: var(--neu-inset-sm);
     transform: scale(0.99);
   }
 
   .cg-btn-primary:disabled {
     background-color: var(--accent-disabled);
-    color: #1E3A8A;
+    color: var(--text-muted);
+    box-shadow: none;
     cursor: not-allowed;
   }
 
@@ -140,12 +144,13 @@ td.currency {
     gap: 0.5rem;
     min-height: 42px;
     padding: 0.5rem 1.125rem;
-    border-radius: 10px;
+    border-radius: var(--neu-radius-sm);
     font-size: 0.875rem;
     font-weight: 600;
     background-color: var(--surface-card);
     color: var(--text-primary);
     border: 1px solid var(--border-interactive);
+    box-shadow: var(--neu-elevation-sm);
     cursor: pointer;
     transition: background-color 150ms ease, border-color 150ms ease;
   }
@@ -155,10 +160,15 @@ td.currency {
     border-color: var(--text-primary);
   }
 
+  .cg-btn-secondary:active:not(:disabled) {
+    box-shadow: var(--neu-inset-sm);
+  }
+
   .cg-btn-secondary:disabled {
     background-color: var(--surface-subtle);
     border-color: var(--border-subtle);
     color: var(--text-disabled);
+    box-shadow: none;
     cursor: not-allowed;
   }
 }

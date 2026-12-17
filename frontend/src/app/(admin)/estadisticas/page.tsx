@@ -39,7 +39,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/input";
 import { TasasBcvCard } from "@/components/finanzas/tasas-bcv-card";
 
-const PIE_COLORS = ["#059669", "#0284c7", "#6366f1", "#d97706", "#e11d48", "#8b5cf6", "#14b8a6"];
+const PIE_COLORS = ["#1f6e91", "#a4722e", "#116247", "#941e2c", "#5b6f8c", "#7a5016", "#4f8f86"];
 
 function gridSpanClass(size: WidgetSize): string {
   if (size === "lg") return "lg:col-span-12";
@@ -163,8 +163,8 @@ export default function EstadisticasModularesPage() {
     color: "var(--neu-text-primary)",
     fontSize: "12px",
   };
-  const axisColor = isDark ? "#cbd5e1" : "#475569";
-  const gridColor = isDark ? "#373c43" : "#cbd5e1";
+  const axisColor = isDark ? "#c6c0b4" : "#48524c";
+  const gridColor = isDark ? "#3f3c36" : "#cfc9bd";
 
   function renderWidget(item: WidgetLayoutItem) {
     const w = data!.widgets;
@@ -278,8 +278,8 @@ export default function EstadisticasModularesPage() {
                     <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
                     <Tooltip formatter={(val: number) => formatMoney(val, base)} contentStyle={tooltipStyle} />
                     <Legend wrapperStyle={{ fontSize: "12px", color: "var(--neu-text-secondary)" }} />
-                    <Bar dataKey="Facturado" fill={isDark ? "#94a3b8" : "#334155"} radius={[8, 8, 0, 0]} maxBarSize={42} />
-                    <Bar dataKey="Recaudado" fill={isDark ? "#10b981" : "#065f46"} radius={[8, 8, 0, 0]} maxBarSize={42} />
+                    <Bar dataKey="Facturado" fill={isDark ? "#a6a094" : "#48524c"} radius={[8, 8, 0, 0]} maxBarSize={42} />
+                    <Bar dataKey="Recaudado" fill={isDark ? "#5ea2c1" : "#1f6e91"} radius={[8, 8, 0, 0]} maxBarSize={42} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -340,7 +340,7 @@ export default function EstadisticasModularesPage() {
                     <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
                     <YAxis type="category" dataKey="nombre" width={110} axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 11 }} />
                     <Tooltip formatter={(val: number) => formatMoney(val, base)} contentStyle={tooltipStyle} />
-                    <Bar dataKey="Deuda" fill={isDark ? "#fb7185" : "#be123c"} radius={[0, 8, 8, 0]} maxBarSize={24} />
+                    <Bar dataKey="Deuda" fill={isDark ? "#f89ba6" : "#941e2c"} radius={[0, 8, 8, 0]} maxBarSize={24} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

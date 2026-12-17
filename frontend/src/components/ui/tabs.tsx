@@ -84,7 +84,7 @@ export function Tabs<T extends string = string>({
                 className={cn(
                   "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
                   selected
-                    ? "bg-[var(--neu-success-soft)] text-[var(--neu-accent)]"
+                    ? "bg-[var(--neu-info-soft)] text-[var(--neu-accent)]"
                     : "bg-[var(--neu-surface-subtle)] text-[var(--neu-text-secondary)]"
                 )}
               >

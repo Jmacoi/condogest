@@ -339,19 +339,19 @@ export default function DashboardPage() {
                   <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                     <CartesianGrid
                       strokeDasharray="3 3"
-                      stroke={isDark ? "#373c43" : "#cbd5e1"}
+                      stroke={isDark ? "#3f3c36" : "#cfc9bd"}
                       vertical={false}
                     />
                     <XAxis
                       dataKey="periodo"
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fill: isDark ? "#cbd5e1" : "#475569", fontSize: 12 }}
+                      tick={{ fill: isDark ? "#c6c0b4" : "#48524c", fontSize: 12 }}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fill: isDark ? "#cbd5e1" : "#475569", fontSize: 12 }}
+                      tick={{ fill: isDark ? "#c6c0b4" : "#48524c", fontSize: 12 }}
                     />
                     <Tooltip
                       formatter={(val: number) => formatMoney(val, base)}
@@ -367,13 +367,13 @@ export default function DashboardPage() {
                     <Legend wrapperStyle={{ fontSize: "12px", color: "var(--neu-text-secondary)" }} />
                     <Bar
                       dataKey="Facturado"
-                      fill={isDark ? "#94a3b8" : "#334155"}
+                      fill={isDark ? "#a6a094" : "#48524c"}
                       radius={[8, 8, 0, 0]}
                       maxBarSize={44}
                     />
                     <Bar
                       dataKey="Recaudado"
-                      fill={isDark ? "#10b981" : "#065f46"}
+                      fill={isDark ? "#5ea2c1" : "#1f6e91"}
                       radius={[8, 8, 0, 0]}
                       maxBarSize={44}
                     />

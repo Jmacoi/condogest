@@ -70,7 +70,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
           <aside
             ref={drawerRef}
             tabIndex={-1}
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col rounded-r-[20px] bg-[var(--neu-bg)] shadow-[var(--neu-elevation-lg)] focus:outline-none"
+            className="neu-sidebar relative z-10 flex w-72 max-w-[85vw] flex-col rounded-r-[20px] bg-[var(--neu-bg)] shadow-[var(--neu-elevation-lg)] focus:outline-none"
           >
             <div className="flex h-20 items-center justify-between px-5">
               <div className="flex items-center gap-3 min-w-0">

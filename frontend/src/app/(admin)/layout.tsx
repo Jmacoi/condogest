@@ -206,7 +206,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </a>
 
       {/* Sidebar Desktop */}
-      <aside className="hidden w-64 shrink-0 flex-col neu-surface lg:sticky lg:top-4 lg:my-4 lg:ml-4 lg:flex lg:h-[calc(100dvh-2rem)]">
+      <aside className="neu-sidebar hidden w-64 shrink-0 flex-col neu-surface lg:sticky lg:top-4 lg:my-4 lg:ml-4 lg:flex lg:h-[calc(100dvh-2rem)]">
         <div className="flex h-16 shrink-0 items-center gap-3 px-4">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl neu-subtle text-[var(--neu-accent)]">
             <Building2 className="h-5 w-5" aria-hidden="true" />
@@ -279,7 +279,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <aside
             ref={drawerRef}
             tabIndex={-1}
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col rounded-r-[20px] bg-[var(--neu-bg)] shadow-[var(--neu-elevation-lg)] focus:outline-none"
+            className="neu-sidebar relative z-10 flex w-72 max-w-[85vw] flex-col rounded-r-[20px] bg-[var(--neu-bg)] shadow-[var(--neu-elevation-lg)] focus:outline-none"
           >
             <div className="flex h-20 items-center justify-between px-5">
               <div className="flex items-center gap-3">

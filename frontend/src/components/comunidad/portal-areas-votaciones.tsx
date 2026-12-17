@@ -112,7 +112,7 @@ export function PortalAreasVotaciones({ condoId, inmuebles }: Props) {
         <div
           role={feedback.type === "error" ? "alert" : "status"}
           className={`neu-pressed flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-medium ${
-            feedback.type === "success" ? "text-[var(--neu-accent)]" : "text-[var(--neu-danger)]"
+            feedback.type === "success" ? "text-[var(--neu-success)]" : "text-[var(--neu-danger)]"
           }`}
         >
           {feedback.type === "success" ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
