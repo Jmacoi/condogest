@@ -1179,6 +1179,7 @@ export default function LandingPage() {
                   <button
                     type="button"
                     aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${idx}`}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
                     className="flex w-full items-center justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5 text-left cursor-pointer transition-colors duration-200 hover:bg-[var(--neu-surface-subtle)]/60"
                   >
@@ -1187,16 +1188,24 @@ export default function LandingPage() {
                     </span>
                     <ChevronDown
                       aria-hidden="true"
-                      className={`h-5 w-5 shrink-0 text-[var(--neu-accent)] transition-transform duration-200 ${
+                      className={`h-5 w-5 shrink-0 text-[var(--neu-accent)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         isOpen ? "rotate-180" : ""
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="border-t border-[var(--neu-border-muted)] px-5 pb-5 pt-3.5 sm:px-6 text-sm leading-relaxed text-[var(--neu-text-secondary)]">
-                      {item.a}
+                  <div
+                    id={`faq-panel-${idx}`}
+                    aria-hidden={!isOpen}
+                    className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                      isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="border-t border-[var(--neu-border-muted)] px-5 pb-5 pt-3.5 sm:px-6 text-sm leading-relaxed text-[var(--neu-text-secondary)]">
+                        {item.a}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
