@@ -176,7 +176,7 @@ export default function CobranzaMorososPage() {
           role="status"
           className={`neu-pressed flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium ${
             feedback.type === "success"
-              ? "text-[var(--neu-accent)]"
+              ? "text-[var(--neu-success)]"
               : "text-[var(--neu-danger)]"
           }`}
         >

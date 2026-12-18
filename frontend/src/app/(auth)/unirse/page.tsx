@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Building2,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { BrandMark } from "@/components/ui/brand-mark";
 
 function UnirseContent() {
   const router = useRouter();
@@ -139,15 +140,24 @@ function UnirseContent() {
 
   return (
     <div className="relative flex min-h-dvh flex-col justify-center bg-[var(--neu-bg)] px-4 py-12 sm:px-6 lg:px-8">
+      <div className="absolute left-4 top-4 sm:left-6 sm:top-6">
+        <Link
+          href="/"
+          className="neu-button min-h-0 h-11 rounded-2xl px-3.5 text-xs font-semibold text-[var(--neu-text-secondary)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Inicio
+        </Link>
+      </div>
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>
 
       <div className="mx-auto w-full max-w-md">
         <div className="mb-7 flex flex-col items-center text-center">
-          <div className="neu-surface flex h-16 w-16 items-center justify-center rounded-3xl text-[var(--neu-accent)]">
-            <Building2 className="h-8 w-8" aria-hidden="true" />
-          </div>
+          <Link href="/" aria-label="CondoGest — Volver al inicio" className="rounded-3xl">
+            <BrandMark size="lg" variant="surface" />
+          </Link>
           <h1 className="mt-5 text-2xl sm:text-3xl font-bold tracking-tight text-[var(--neu-text-primary)]">
             {info ? info.condominio_nombre : "Unirme a mi Condominio"}
           </h1>
@@ -161,7 +171,7 @@ function UnirseContent() {
         <Card className="p-1 sm:p-2">
           {pendingMessage ? (
             <CardContent className="space-y-5 py-6 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-accent)]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl neu-pressed text-[var(--neu-success)]">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
               <div className="space-y-2">

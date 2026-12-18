@@ -3,12 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, LogOut, LayoutDashboard, Menu, X, Home, UserCircle2 } from "lucide-react";
+import { LogOut, LayoutDashboard, Menu, X, Home, UserCircle2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { isAdminRole, ROL_LABELS } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { MiPerfilModal } from "@/components/usuario/mi-perfil-modal";
 
 export default function ResidenteLayout({ children }: { children: React.ReactNode }) {
@@ -64,7 +65,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
           aria-label="Menú del portal residente"
         >
           <div
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+            className="fixed inset-0 bg-[var(--neu-backdrop)] backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside
@@ -74,9 +75,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
           >
             <div className="flex h-20 items-center justify-between px-5">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl neu-subtle text-[var(--neu-accent)]">
-                  <Building2 className="h-5 w-5" aria-hidden="true" />
-                </div>
+                <BrandMark size="sm" variant="sidebar" />
                 <div className="min-w-0">
                   <p className="text-base font-bold text-[var(--neu-text-primary)]">CondoGest</p>
                   <p className="text-xs text-[var(--neu-text-secondary)] truncate">Portal Residente</p>
@@ -193,9 +192,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl neu-subtle text-[var(--neu-accent)]">
-              <Building2 className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <BrandMark size="sm" variant="subtle" className="hidden sm:flex" />
 
             <div className="min-w-0 flex-1">
               {user.membresias.length > 1 ? (

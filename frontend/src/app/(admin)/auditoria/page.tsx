@@ -348,8 +348,8 @@ export default function AuditoriaPage() {
       {/* Filtros */}
       <Card>
         <CardContent className="pt-5 sm:pt-6">
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-            <div>
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="lg:col-span-3">
               <Label htmlFor="aud-accion">Tipo de actividad</Label>
               <Select
                 id="aud-accion"
@@ -359,7 +359,7 @@ export default function AuditoriaPage() {
                   setPage(1);
                 }}
               >
-                <option value="">Todas las actividades</option>
+                <option value="">Todas las acciones</option>
                 {(data?.acciones_disponibles ?? []).map((a) => (
                   <option key={a} value={a}>
                     {formatActionLabel(a)}
@@ -368,7 +368,7 @@ export default function AuditoriaPage() {
               </Select>
             </div>
 
-            <div>
+            <div className="lg:col-span-3">
               <Label htmlFor="aud-user">Realizado por</Label>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--neu-text-secondary)]" />
@@ -379,13 +379,13 @@ export default function AuditoriaPage() {
                     setUsuario(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Nombre o correo..."
+                  placeholder="Nombre o email"
                   className="pl-10"
                 />
               </div>
             </div>
 
-            <div>
+            <div className="lg:col-span-2">
               <Label htmlFor="aud-desde">Desde</Label>
               <Input
                 id="aud-desde"
@@ -398,7 +398,7 @@ export default function AuditoriaPage() {
               />
             </div>
 
-            <div>
+            <div className="lg:col-span-2">
               <Label htmlFor="aud-hasta">Hasta</Label>
               <Input
                 id="aud-hasta"
@@ -411,7 +411,7 @@ export default function AuditoriaPage() {
               />
             </div>
 
-            <div className="flex items-end">
+            <div className="flex items-end lg:col-span-2">
               <Button
                 type="button"
                 variant="outline"
@@ -420,7 +420,7 @@ export default function AuditoriaPage() {
                 className="w-full"
               >
                 <RotateCcw className="h-4 w-4" />
-                Limpiar filtros
+                Limpiar
               </Button>
             </div>
           </div>

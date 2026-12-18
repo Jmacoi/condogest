@@ -106,6 +106,15 @@ export default function VerificarCorreoPage() {
 
   return (
     <div className="relative flex min-h-dvh flex-col justify-center bg-[var(--neu-bg)] px-4 py-12 sm:px-6 lg:px-8">
+      <div className="absolute left-4 top-4 sm:left-6 sm:top-6">
+        <Link
+          href="/"
+          className="neu-button min-h-0 h-11 rounded-2xl px-3.5 text-xs font-semibold text-[var(--neu-text-secondary)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Inicio
+        </Link>
+      </div>
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>

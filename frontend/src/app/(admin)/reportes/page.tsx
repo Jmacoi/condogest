@@ -160,7 +160,7 @@ export default function ReportesPage() {
                 aria-label="Seleccionar periodo para Balance PDF"
                 value={gastosPeriodo || periodos[0]?.id || ""}
                 onChange={(e) => setGastosPeriodo(e.target.value)}
-                className="w-48"
+                className="w-full sm:w-64"
               >
                 {periodos.map((p) => (
                   <option key={p.id} value={p.id}>

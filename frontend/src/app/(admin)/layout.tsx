@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Building2,
   LayoutDashboard,
   BarChart3,
   Home,
@@ -33,6 +32,7 @@ import { useFocusTrap } from "@/lib/use-focus-trap";
 import { cn, isAdminRole, ROL_LABELS } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { CrearCondominioForm, CrearCondominioModal } from "@/components/condominio/crear-condominio-modal";
 import { EditarCondominioModal } from "@/components/condominio/editar-condominio-modal";
 import { MiPerfilModal } from "@/components/usuario/mi-perfil-modal";
@@ -116,9 +116,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
         <div className="neu-surface w-full max-w-xl p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl neu-subtle text-[var(--neu-accent)]">
-              <Building2 className="h-7 w-7" aria-hidden="true" />
-            </div>
+            <BrandMark size="md" variant="surface" className="mx-auto h-14 w-14" />
             <h1 className="text-2xl font-bold tracking-tight text-[var(--neu-text-primary)]">
               Crear nuevo condominio
             </h1>
@@ -207,9 +205,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Sidebar Desktop */}
       <aside className="neu-sidebar hidden w-64 shrink-0 flex-col neu-surface lg:sticky lg:top-4 lg:my-4 lg:ml-4 lg:flex lg:h-[calc(100dvh-2rem)]">
         <div className="flex h-16 shrink-0 items-center gap-3 px-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl neu-subtle text-[var(--neu-accent)]">
-            <Building2 className="h-5 w-5" aria-hidden="true" />
-          </div>
+          <BrandMark size="sm" variant="sidebar" />
           <div className="min-w-0">
             <p className="text-base font-bold tracking-tight text-[var(--neu-text-primary)]">CondoGest</p>
             <p className="text-xs text-[var(--neu-text-secondary)] truncate">Panel Ejecutivo</p>
@@ -272,7 +268,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           aria-label="Menú de navegación administrativa"
         >
           <div
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+            className="fixed inset-0 bg-[var(--neu-backdrop)] backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside
@@ -282,9 +278,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <div className="flex h-20 items-center justify-between px-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl neu-subtle text-[var(--neu-accent)]">
-                  <Building2 className="h-5 w-5" aria-hidden="true" />
-                </div>
+                <BrandMark size="sm" variant="sidebar" />
                 <span className="text-base font-bold text-[var(--neu-text-primary)]">CondoGest</span>
               </div>
               <button

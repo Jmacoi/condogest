@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Building2,
   Eye,
   EyeOff,
   Lock,
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { BrandMark } from "@/components/ui/brand-mark";
 
 export default function RegistroPage() {
   const router = useRouter();
@@ -69,15 +70,24 @@ export default function RegistroPage() {
 
   return (
     <div className="relative flex min-h-dvh flex-col justify-center bg-[var(--neu-bg)] px-4 py-12 sm:px-6 lg:px-8">
+      <div className="absolute left-4 top-4 sm:left-6 sm:top-6">
+        <Link
+          href="/"
+          className="neu-button min-h-0 h-11 rounded-2xl px-3.5 text-xs font-semibold text-[var(--neu-text-secondary)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Inicio
+        </Link>
+      </div>
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <ThemeToggle />
       </div>
 
       <div className="mx-auto w-full max-w-md">
         <div className="mb-7 flex flex-col items-center text-center">
-          <div className="neu-surface flex h-16 w-16 items-center justify-center rounded-3xl text-[var(--neu-accent)]">
-            <Building2 className="h-8 w-8" aria-hidden="true" />
-          </div>
+          <Link href="/" aria-label="CondoGest — Volver al inicio" className="rounded-3xl">
+            <BrandMark size="lg" variant="surface" />
+          </Link>
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-[var(--neu-text-primary)]">
             Crear cuenta en CondoGest
           </h1>
