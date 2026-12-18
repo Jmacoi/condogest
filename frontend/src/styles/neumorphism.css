@@ -161,6 +161,18 @@
   --neu-brass-text: #dfb062;
 }
 
+/* Sombra exterior del marco del sidebar en Modo Día: elevación suave sobre Piedra Cálida
+   sin el halo oscuro #12110f/#2b2926 que solo corresponde al relieve interno del sidebar */
+.neu-sidebar.neu-surface {
+  box-shadow: 0 12px 28px -8px rgba(28, 25, 21, 0.22),
+    0 4px 10px -2px rgba(28, 25, 21, 0.12);
+}
+
+.dark .neu-sidebar.neu-surface,
+[data-theme="dark"] .neu-sidebar.neu-surface {
+  box-shadow: var(--neu-elevation-md);
+}
+
 @layer components {
   /* Estado Elevado: tarjetas, paneles y contenedores */
   .neu-surface {

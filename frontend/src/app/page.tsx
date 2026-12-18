@@ -467,26 +467,30 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-5 pt-2 sm:grid-cols-2 xl:grid-cols-4">
             {PLANS.map((plan) => (
               <article
                 key={plan.code}
-                className={`neu-surface flex flex-col justify-between p-5 space-y-5 ${
+                className={`neu-surface relative flex flex-col justify-between p-5 space-y-5 ${
                   plan.featured ? "border-2 border-[var(--neu-brass)]" : ""
                 }`}
               >
+                {plan.featured && (
+                  <span className="absolute -top-3 right-5 inline-flex items-center rounded-full border border-[var(--neu-brass)] bg-[var(--neu-bg)] px-2.5 py-0.5 text-[11px] font-semibold neu-text-brass shadow-[var(--neu-elevation-sm)]">
+                    Recomendado
+                  </span>
+                )}
                 <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-bold text-[var(--neu-text-primary)]">{plan.name}</h3>
-                      <p className="text-xs font-medium text-[var(--neu-text-muted)] mt-0.5">
-                        {plan.units}
-                      </p>
-                    </div>
-                    {plan.featured && <Badge variant="warning">Recomendado</Badge>}
+                  <div className="min-h-[44px]">
+                    <h3 className="text-base font-bold leading-snug text-[var(--neu-text-primary)]">
+                      {plan.name}
+                    </h3>
+                    <p className="text-xs font-medium text-[var(--neu-text-muted)] mt-0.5">
+                      {plan.units}
+                    </p>
                   </div>
 
-                  <div className="flex items-baseline gap-1">
+                  <div className="flex items-baseline gap-1 min-h-[38px]">
                     <span className="text-3xl font-bold tracking-tight font-mono tabular-nums text-[var(--neu-text-primary)]">
                       {plan.price}
                     </span>

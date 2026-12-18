@@ -358,8 +358,14 @@ export default function PlanYSeguridadPage() {
           </div>
           <div className="text-left sm:text-right">
             <p className="text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
-              ${suscripcion.plan.precio_mensual_base}{" "}
-              <span className="text-xs font-normal text-[var(--neu-text-secondary)]">/ mes</span>
+              {suscripcion.plan.codigo === "enterprise" ? (
+                "A medida"
+              ) : (
+                <>
+                  ${suscripcion.plan.precio_mensual_base}{" "}
+                  <span className="text-xs font-normal text-[var(--neu-text-secondary)]">/ mes</span>
+                </>
+              )}
             </p>
             <Badge variant={suscripcion.estado === "activa" ? "success" : "warning"}>
               Estado: {suscripcion.estado}
@@ -398,8 +404,14 @@ export default function PlanYSeguridadPage() {
                   {isCurrent && <Badge variant="success">Actual</Badge>}
                 </div>
                 <p className="pt-2 text-2xl font-bold tabular-nums text-[var(--neu-text-primary)]">
-                  ${plan.precio_mensual_base}
-                  <span className="text-xs font-normal text-[var(--neu-text-secondary)]"> USD/mes</span>
+                  {plan.codigo === "enterprise" ? (
+                    "A medida"
+                  ) : (
+                    <>
+                      ${plan.precio_mensual_base}
+                      <span className="text-xs font-normal text-[var(--neu-text-secondary)]"> USD/mes</span>
+                    </>
+                  )}
                 </p>
                 <CardDescription className="text-xs">{plan.descripcion}</CardDescription>
               </CardHeader>
@@ -790,7 +802,10 @@ export default function PlanYSeguridadPage() {
             <p className="text-[var(--neu-text-primary)]">
               Al activar el plan{" "}
               <strong className="font-semibold text-[var(--neu-accent)]">{demoPlanToConfirm?.nombre}</strong> (
-              ${demoPlanToConfirm?.precio_mensual_base} USD/mes), todos los inmuebles, gastos, avisos y pagos de
+              {demoPlanToConfirm?.codigo === "enterprise"
+                ? "plan a medida"
+                : `$${demoPlanToConfirm?.precio_mensual_base} USD/mes`}
+              ), todos los inmuebles, gastos, avisos y pagos de
               prueba del <strong>Modo Demo</strong> se retirarán para dejar el sistema en blanco.
             </p>
           </div>
