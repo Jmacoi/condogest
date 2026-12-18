@@ -18,6 +18,9 @@ DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 if not DEBUG and SECRET_KEY == "dev-insecure-key":
     raise ImproperlyConfigured("SECRET_KEY insegura en producción (DEBUG=False). Configura SECRET_KEY.")
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost").split(",") if h.strip()]
+KOYEB_PUBLIC_DOMAIN = os.getenv("KOYEB_PUBLIC_DOMAIN", "").strip()
+if KOYEB_PUBLIC_DOMAIN and KOYEB_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(KOYEB_PUBLIC_DOMAIN)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -97,7 +100,12 @@ else:
         "OPTIONS": _pg_opts,
     }}
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0").strip()
+_raw_redis_url = os.getenv("REDIS_URL")
+REDIS_URL = (
+    _raw_redis_url.strip()
+    if _raw_redis_url is not None
+    else ("redis://localhost:6379/0" if DEBUG else "")
+)
 
 if os.getenv("CACHE_BACKEND") == "locmem" or os.getenv("DB_ENGINE") == "sqlite" or not REDIS_URL:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
@@ -165,6 +173,10 @@ STORAGES = {
 CORS_ALLOWED_ORIGINS = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
 CORS_ALLOW_HEADERS = [*default_headers, "x-condominio-id", "idempotency-key"]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+if KOYEB_PUBLIC_DOMAIN:
+    _koyeb_origin = f"https://{KOYEB_PUBLIC_DOMAIN}"
+    if _koyeb_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_koyeb_origin)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
@@ -259,6 +271,7 @@ X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").lower() == "true"
+    SECURE_REDIRECT_EXEMPT = [r"^api/health/?$"]
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))

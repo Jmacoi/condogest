@@ -49,6 +49,45 @@
 
 ---
 
+## 3B. Despliegue Gratuito en Koyeb + Supabase + Upstash + Vercel
+
+Arquitectura recomendada sin costo mensual ni expiración de base de datos:
+- **Backend API (Django):** Koyeb (Free Tier, 512 MB RAM, despliegue desde `backend/Dockerfile`).
+- **PostgreSQL:** Supabase existente (conectar vía **Session Pooler IPv4**, puerto `5432`).
+- **Redis (caché / Celery opcional):** Upstash Redis (plan gratuito `rediss://...`).
+- **Frontend (Next.js):** Vercel (`https://condogest-two.vercel.app`).
+
+1. **Crear servicio en Koyeb (`Create Web Service` -> `GitHub`):**
+   - **Repository:** `Jmacoi/condogest`
+   - **Branch:** `main`
+   - **Builder:** `Dockerfile`
+   - **Dockerfile location:** `backend/Dockerfile`
+   - **Docker build context:** `backend`
+   - **Port:** `8000` (HTTP)
+   - **Health check:** HTTP `/api/health/` en el puerto `8000`
+
+2. **Variables de entorno en Koyeb:**
+
+   | Variable | Valor recomendado |
+   | --- | --- |
+   | `DEBUG` | `False` |
+   | `SECRET_KEY` | Cadena aleatoria segura (>50 caracteres) |
+   | `ALLOWED_HOSTS` | `.koyeb.app` (además `settings.py` registra `KOYEB_PUBLIC_DOMAIN` automáticamente) |
+   | `DATABASE_URL` | URI **Session Pooler (IPv4)** de Supabase (`postgresql://postgres.<ref>:<pass>@aws-0-us-east-1.pooler.supabase.com:5432/postgres`; si usas Transaction Pooler puerto `6543`, añade `DB_CONN_MAX_AGE=0`) |
+   | `POSTGRES_SSLMODE` | `require` |
+   | `FRONTEND_URL` | `https://condogest-two.vercel.app` |
+   | `CORS_ALLOWED_ORIGINS` | `https://condogest-two.vercel.app` |
+   | `CSRF_TRUSTED_ORIGINS` | `https://condogest-two.vercel.app` |
+   | `REDIS_URL` | *(Opcional)* URI TLS de Upstash (`rediss://default:<pass>@<host>.upstash.io:6379`). Si se omite, usa `LocMemCache` sin romper `/api/health/`. |
+   | `EMAIL_PROVIDER` | `resend` (o `console` mientras pruebas) |
+   | `RESEND_API_KEY` | *(Si usas Resend)* Tu API key |
+
+3. **Conectar el Frontend en Vercel:**
+   - En Vercel -> **Project Settings -> Environment Variables**, actualizar `NEXT_PUBLIC_API_URL` a `https://<tu-app>.koyeb.app/api`.
+   - Crear un redespliegue de producción en Vercel para aplicar la nueva URL y verificar `https://<tu-app>.koyeb.app/api/health/`.
+
+---
+
 ## 4. Respaldos Automáticos y Restauración de PostgreSQL
 
 - El servicio `db-backup` en `docker-compose.prod.yml` ejecuta `scripts/backup_db.sh` todos los días a las **02:00 AM** guardando archivos `.sql.gz` verificados con `gzip -t` y retención de 14 días (`BACKUP_RETENTION_DAYS`).

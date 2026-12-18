@@ -11,4 +11,4 @@ COPY --chown=app:app . .
 RUN DB_ENGINE=sqlite DEBUG=False SECRET_KEY=build-only-key python manage.py collectstatic --noinput \
     && chown -R app:app /app
 USER app
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 2 --preload --timeout 120"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --threads ${GUNICORN_THREADS:-2} --max-requests 1000 --max-requests-jitter 100 --preload --timeout 120"]
