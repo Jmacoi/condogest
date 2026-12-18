@@ -13,12 +13,14 @@ import {
   Landmark,
   Layers,
   Mail,
+  Menu,
   RefreshCw,
   Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { isAdminRole } from "@/lib/format";
@@ -193,6 +195,7 @@ export default function LandingPage() {
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Formulario breve Enterprise
   const [leadNombre, setLeadNombre] = useState("");
@@ -230,6 +233,20 @@ export default function LandingPage() {
     return () => window.clearInterval(id);
   }, [activeStep]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   async function handleCopyEmail() {
     try {
       await navigator.clipboard.writeText(CONTACT_EMAIL);
@@ -249,13 +266,13 @@ export default function LandingPage() {
   const currentStep = PROCESS_STEPS[activeStep];
 
   return (
-    <div id="inicio" className="min-h-dvh bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
+    <div id="inicio" className="min-h-dvh max-w-full overflow-x-clip bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
       {/* Navbar con transición suave a cápsula flotante al hacer scroll */}
       <div
         className={`sticky top-0 z-30 transition-all duration-300 ${
           scrolled
-            ? "bg-[var(--neu-bg)]/95 px-3.5 pt-3 pb-1.5 backdrop-blur-xs sm:px-6 lg:px-8"
-            : "bg-transparent px-3.5 pt-3 pb-1 sm:px-6 lg:px-8 lg:pt-4"
+            ? "bg-[var(--neu-bg)]/95 px-4 pt-3 pb-1.5 backdrop-blur-xs sm:px-6 lg:px-8"
+            : "bg-transparent px-4 pt-3 pb-1 sm:px-6 lg:px-8 lg:pt-4"
         }`}
       >
         <header
@@ -265,13 +282,13 @@ export default function LandingPage() {
               : "max-w-6xl border-b border-[var(--neu-border-muted)] px-1 py-2.5 sm:px-2"
           }`}
         >
-          <a href="#inicio" className="flex items-center gap-3 min-w-0 rounded-2xl">
+          <a href="#inicio" className="flex items-center gap-2.5 sm:gap-3 min-w-0 rounded-2xl">
             <BrandMark size="sm" variant={scrolled ? "subtle" : "surface"} />
             <div className="min-w-0">
-              <p className="text-base font-bold tracking-tight leading-tight text-[var(--neu-text-primary)]">
+              <p className="text-base font-bold tracking-tight leading-tight text-[var(--neu-text-primary)] truncate">
                 CondoGest
               </p>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--neu-text-muted)]">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--neu-text-muted)] truncate">
                 Gestión Patrimonial
               </p>
             </div>
@@ -303,7 +320,7 @@ export default function LandingPage() {
             {!loading && user ? (
               <Link
                 href={dashboardHref}
-                className="neu-button neu-button--primary min-h-0 h-11 px-4 text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5"
+                className="hidden md:inline-flex neu-button neu-button--primary min-h-0 h-11 px-4 text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5"
               >
                 <span>Ir a mi panel</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -312,26 +329,144 @@ export default function LandingPage() {
               <>
                 <Link
                   href="/login"
-                  className="hidden sm:inline-flex neu-button min-h-0 h-11 px-4 text-sm transition-all duration-200 hover:-translate-y-0.5"
+                  className="hidden md:inline-flex neu-button min-h-0 h-11 px-4 text-sm transition-all duration-200 hover:-translate-y-0.5"
                 >
                   Iniciar sesión
                 </Link>
                 <Link
                   href="/registro"
-                  className="neu-button neu-button--primary min-h-0 h-11 px-3.5 sm:px-4 text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5"
+                  className="hidden md:inline-flex neu-button neu-button--primary min-h-0 h-11 px-4 text-sm transition-all duration-200 hover:-translate-y-0.5"
                 >
                   <span>Probar Demo Gratis</span>
-                  <ArrowRight className="h-4 w-4 shrink-0 hidden sm:inline" aria-hidden="true" />
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              className="md:hidden inline-flex items-center justify-center neu-button min-h-0 h-11 w-11 p-0"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </header>
       </div>
 
-      <main>
+      {/* Drawer móvil limpio (< md) */}
+      {mobileMenuOpen && (
+        <div className="md:hidden">
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs"
+          />
+          <aside
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menú de navegación"
+            className="fixed inset-y-0 right-0 z-50 flex w-[min(86vw,320px)] max-w-full flex-col justify-between overflow-y-auto neu-surface rounded-none rounded-l-2xl border-l border-[var(--neu-border-muted)] dark:border-white/[0.08] p-5"
+          >
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--neu-border-muted)] pb-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BrandMark size="sm" variant="subtle" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold tracking-tight text-[var(--neu-text-primary)] truncate">
+                      CondoGest
+                    </p>
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--neu-text-muted)] truncate">
+                      Menú
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Cerrar menú"
+                  className="neu-button min-h-0 h-11 w-11 p-0 inline-flex items-center justify-center shrink-0"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <nav aria-label="Navegación móvil" className="flex flex-col gap-1.5">
+                {[
+                  { href: "#capacidades", label: "Capacidades" },
+                  { href: "#proceso", label: "Proceso" },
+                  { href: "#planes", label: "Planes" },
+                  { href: "#faq", label: "Preguntas" },
+                  { href: "#contacto", label: "Contacto" },
+                ].map((item) => (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex min-h-[48px] items-center justify-between rounded-xl px-3.5 text-sm font-semibold text-[var(--neu-text-primary)] hover:bg-[var(--neu-surface-subtle)] transition-colors duration-200"
+                  >
+                    <span>{item.label}</span>
+                    <ArrowRight className="h-4 w-4 text-[var(--neu-text-muted)]" aria-hidden="true" />
+                  </a>
+                ))}
+                {(!user || loading) && (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex min-h-[48px] items-center justify-between rounded-xl px-3.5 text-sm font-semibold text-[var(--neu-accent)] hover:bg-[var(--neu-surface-subtle)] transition-colors duration-200"
+                  >
+                    <span>Iniciar sesión</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )}
+              </nav>
+            </div>
+
+            <div className="space-y-3 border-t border-[var(--neu-border-muted)] pt-5">
+              {!loading && user ? (
+                <Link
+                  href={dashboardHref}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="neu-button neu-button--primary w-full min-h-[48px] text-sm"
+                >
+                  <span>Ir a mi panel</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/registro"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="neu-button neu-button--primary w-full min-h-[48px] text-sm"
+                  >
+                    <span>Crear cuenta demo gratis</span>
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href="/unirse"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="neu-button neu-button--ghost w-full min-h-[48px] text-xs font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] border border-[var(--neu-border-muted)] dark:border-white/[0.08]"
+                  >
+                    Soy residente · Unirme
+                  </Link>
+                </>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <main className="max-w-full overflow-x-hidden">
         {/* HERO EDITORIAL CON RETÍCULA ARQUITECTÓNICA */}
-        <section className="relative overflow-hidden cg-arch-grid">
+        <section className="relative max-w-full overflow-hidden cg-arch-grid">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
@@ -343,12 +478,12 @@ export default function LandingPage() {
 
           <div className="relative mx-auto max-w-6xl px-4 pb-12 pt-10 sm:px-6 lg:px-8 lg:pb-16 lg:pt-16">
             <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              <div className="lg:col-span-6 space-y-6">
-                <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
+              <div className="lg:col-span-6 min-w-0 space-y-6">
+                <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass break-words">
                   — Gestión Financiera y Cobranza · Multimoneda BCV
                 </p>
 
-                <h1 className="text-4xl font-bold tracking-tight text-[var(--neu-text-primary)] sm:text-5xl lg:text-[3.25rem] lg:leading-[1.08]">
+                <h1 className="text-3xl leading-tight font-bold tracking-tight text-[var(--neu-text-primary)] break-words sm:text-5xl lg:text-[3.25rem] lg:leading-[1.08]">
                   Administración de condominios en un solo{" "}
                   <span
                     key={ROTATING_WORDS[wordIdx]}
@@ -359,7 +494,7 @@ export default function LandingPage() {
                   .
                 </h1>
 
-                <p className="max-w-xl text-base leading-relaxed text-[var(--neu-text-secondary)] sm:text-lg">
+                <p className="max-w-xl break-words text-base leading-relaxed text-[var(--neu-text-secondary)] sm:text-lg">
                   Diseñado para{" "}
                   <strong className="font-semibold text-[var(--neu-text-primary)]">
                     administradoras profesionales
@@ -372,46 +507,54 @@ export default function LandingPage() {
                   vecinos con claridad y sin hojas de cálculo.
                 </p>
 
-                {/* CTA primario dominante + botón ghost discreto para residentes */}
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                {/* CTAs mobile-first: botón sólido ancho completo + secundarios compactos */}
+                <div className="flex flex-col w-full gap-3 pt-1">
                   {!loading && user ? (
                     <Link
                       href={dashboardHref}
-                      className="neu-button neu-button--primary h-12 px-6 text-sm sm:text-base transition-all duration-200 hover:-translate-y-0.5"
+                      className="neu-button neu-button--primary w-full sm:w-fit min-h-[48px] px-6 text-sm sm:text-base transition-all duration-200 hover:-translate-y-0.5"
                     >
                       <span>Ir a mi panel</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </Link>
                   ) : (
                     <Link
                       href="/registro"
-                      className="neu-button neu-button--primary h-12 px-6 text-sm sm:text-base transition-all duration-200 hover:-translate-y-0.5"
+                      className="neu-button neu-button--primary w-full sm:w-fit min-h-[48px] px-6 text-sm sm:text-base transition-all duration-200 hover:-translate-y-0.5"
                     >
-                      <span>Probar Demo Gratis</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      <span>Crear cuenta demo gratis</span>
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </Link>
                   )}
 
                   {(!user || loading) && (
-                    <Link
-                      href="/unirse"
-                      className="neu-button neu-button--ghost min-h-0 h-12 px-4 text-xs sm:text-sm font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] border border-[var(--neu-border-muted)] dark:border-white/[0.08] transition-all duration-200"
-                    >
-                      Soy residente · Unirme
-                    </Link>
+                    <div className="flex flex-col w-full gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                      <Link
+                        href="/login"
+                        className="neu-button neu-button--ghost w-full sm:w-auto min-h-[48px] sm:min-h-0 sm:h-10 px-4 text-xs sm:text-sm font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] border border-[var(--neu-border-muted)] dark:border-white/[0.08] transition-all duration-200"
+                      >
+                        Iniciar sesión
+                      </Link>
+                      <Link
+                        href="/unirse"
+                        className="neu-button neu-button--ghost w-full sm:w-auto min-h-[48px] sm:min-h-0 sm:h-10 px-4 text-xs sm:text-sm font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] border border-[var(--neu-border-muted)] dark:border-white/[0.08] transition-all duration-200"
+                      >
+                        Soy residente · Unirme
+                      </Link>
+                    </div>
                   )}
                 </div>
 
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-medium text-[var(--neu-text-secondary)]">
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs font-medium text-[var(--neu-text-secondary)] sm:flex-nowrap sm:gap-x-5">
+                  <span className="inline-flex items-center gap-1.5 sm:whitespace-nowrap break-words">
                     <Check className="h-3.5 w-3.5 text-[var(--neu-success)] shrink-0" aria-hidden="true" />
                     Demo al instante
                   </span>
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5 sm:whitespace-nowrap break-words">
                     <Check className="h-3.5 w-3.5 text-[var(--neu-success)] shrink-0" aria-hidden="true" />
                     Sin tarjeta
                   </span>
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1.5 sm:whitespace-nowrap break-words">
                     <Check className="h-3.5 w-3.5 text-[var(--neu-success)] shrink-0" aria-hidden="true" />
                     100% web sin instalación
                   </span>
@@ -419,10 +562,10 @@ export default function LandingPage() {
               </div>
 
               {/* Maqueta esculpida del Panel Ejecutivo */}
-              <div className="lg:col-span-6 relative">
+              <div className="lg:col-span-6 relative min-w-0">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] opacity-70 blur-2xl dark:opacity-85"
+                  className="pointer-events-none absolute -inset-3 sm:-inset-6 -z-10 rounded-[2rem] opacity-70 blur-2xl dark:opacity-85"
                   style={{
                     background:
                       "radial-gradient(circle at 50% 45%, rgba(45, 133, 173, 0.20) 0%, rgba(45, 133, 173, 0.06) 45%, transparent 72%)",
@@ -446,13 +589,13 @@ export default function LandingPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="neu-subtle p-3.5 space-y-1.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
+                  <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
+                    <div className="neu-subtle min-w-0 p-3 sm:p-3.5 space-y-1.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
                       <div className="flex items-center justify-between text-xs text-[var(--neu-text-secondary)]">
-                        <span>Recaudado del Mes</span>
-                        <Landmark className="h-3.5 w-3.5 text-[var(--neu-brass-text)]" aria-hidden="true" />
+                        <span className="truncate">Recaudado del Mes</span>
+                        <Landmark className="h-3.5 w-3.5 shrink-0 text-[var(--neu-brass-text)]" aria-hidden="true" />
                       </div>
-                      <p className="text-xl font-bold font-mono tabular-nums text-[var(--neu-accent)]">
+                      <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[var(--neu-accent)]">
                         $&nbsp;12.480,00
                       </p>
                       <p className="text-[11px] font-semibold text-[var(--neu-success)]">
@@ -460,12 +603,12 @@ export default function LandingPage() {
                       </p>
                     </div>
 
-                    <div className="neu-subtle p-3.5 space-y-1.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
+                    <div className="neu-subtle min-w-0 p-3 sm:p-3.5 space-y-1.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
                       <div className="flex items-center justify-between text-xs text-[var(--neu-text-secondary)]">
-                        <span>Fondo de Reserva</span>
-                        <Layers className="h-3.5 w-3.5 text-[var(--neu-accent)]" aria-hidden="true" />
+                        <span className="truncate">Fondo de Reserva</span>
+                        <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--neu-accent)]" aria-hidden="true" />
                       </div>
-                      <p className="text-xl font-bold font-mono tabular-nums text-[var(--neu-text-primary)]">
+                      <p className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[var(--neu-text-primary)]">
                         $&nbsp;28.950,00
                       </p>
                       <div className="neu-pressed h-2 w-full rounded-full overflow-hidden">
@@ -558,7 +701,7 @@ export default function LandingPage() {
         </section>
 
         {/* CAPACIDADES EN BENTO GRID 2x2 LIMPIO */}
-        <section id="capacidades" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8">
+        <section id="capacidades" className="scroll-mt-24 mx-auto max-w-6xl overflow-x-hidden px-4 py-20 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-2 mb-12">
             <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
               — Capacidades
@@ -571,7 +714,7 @@ export default function LandingPage() {
 
           <div className="grid gap-6 md:grid-cols-2">
             {/* Bento 01: Facturación y Tasas BCV */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+            <article className="neu-surface min-w-0 flex flex-col justify-between gap-6 p-5 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
@@ -600,13 +743,13 @@ export default function LandingPage() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-3 py-2">
+                  <div className="neu-subtle min-w-0 border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-3 py-2">
                     <p className="text-[11px] text-[var(--neu-text-muted)]">USD / VES</p>
                     <p className="font-mono text-sm font-bold tabular-nums text-[var(--neu-text-primary)]">
                       Bs.&nbsp;52,4800
                     </p>
                   </div>
-                  <div className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-3 py-2">
+                  <div className="neu-subtle min-w-0 border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-3 py-2">
                     <p className="text-[11px] text-[var(--neu-text-muted)]">EUR / VES</p>
                     <p className="font-mono text-sm font-bold tabular-nums text-[var(--neu-text-primary)]">
                       Bs.&nbsp;56,8200
@@ -617,7 +760,7 @@ export default function LandingPage() {
             </article>
 
             {/* Bento 02: Conciliación Bancaria y Pagos FIFO */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+            <article className="neu-surface min-w-0 flex flex-col justify-between gap-6 p-5 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
@@ -654,7 +797,7 @@ export default function LandingPage() {
                     <Badge variant="success">Conciliado</Badge>
                   </div>
                 </div>
-                <div className="flex items-center justify-between border-t border-[var(--neu-border-muted)] pt-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--neu-border-muted)] pt-2.5 text-[11px]">
                   <span className="text-[var(--neu-text-muted)]">Orden aplicado</span>
                   <span className="font-mono font-semibold text-[var(--neu-text-primary)]">
                     Ene ✓ → Feb ✓ → Mar ✓
@@ -664,7 +807,7 @@ export default function LandingPage() {
             </article>
 
             {/* Bento 03: Portal del Residente 24/7 */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+            <article className="neu-surface min-w-0 flex flex-col justify-between gap-6 p-5 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
@@ -709,7 +852,7 @@ export default function LandingPage() {
             </article>
 
             {/* Bento 04: Control de Edificios y Tesorería */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+            <article className="neu-surface min-w-0 flex flex-col justify-between gap-6 p-5 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
@@ -808,7 +951,7 @@ export default function LandingPage() {
         </section>
 
         {/* BLOQUE OSCURO INTERACTIVO: PROCESO EN 3 PASOS */}
-        <section id="proceso" className="scroll-mt-20 neu-sidebar cg-diag-grid border-y border-[var(--neu-border-muted)]">
+        <section id="proceso" className="scroll-mt-20 max-w-full overflow-x-hidden neu-sidebar cg-diag-grid border-y border-[var(--neu-border-muted)]">
           <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8">
             <div className="max-w-2xl space-y-2 mb-12">
               <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-[var(--neu-accent)]">
@@ -820,7 +963,7 @@ export default function LandingPage() {
             </div>
 
             <div className="grid items-stretch gap-8 lg:grid-cols-12">
-              <div className="lg:col-span-6 flex flex-col gap-3" role="tablist" aria-label="Pasos del proceso">
+              <div className="lg:col-span-6 min-w-0 flex flex-col gap-3" role="tablist" aria-label="Pasos del proceso">
                 {PROCESS_STEPS.map((step, idx) => {
                   const isActive = idx === activeStep;
                   return (
@@ -866,8 +1009,8 @@ export default function LandingPage() {
                 })}
               </div>
 
-              <div className="lg:col-span-6">
-                <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-[var(--neu-border-muted)] bg-[var(--neu-surface-subtle)] p-6 sm:p-7">
+              <div className="lg:col-span-6 min-w-0">
+                <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-[var(--neu-border-muted)] bg-[var(--neu-surface-subtle)] p-5 sm:p-7">
                   <span
                     aria-hidden="true"
                     className="pointer-events-none select-none absolute -right-2 -top-4 font-mono text-[8.5rem] font-bold leading-none text-[var(--neu-text-primary)]/[0.04]"
@@ -916,7 +1059,7 @@ export default function LandingPage() {
         </section>
 
         {/* PLANES COMERCIALES */}
-        <section id="planes" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8 space-y-10">
+        <section id="planes" className="scroll-mt-24 mx-auto max-w-6xl overflow-x-hidden px-4 py-20 sm:px-6 lg:px-8 space-y-10">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl space-y-2">
               <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
@@ -1001,7 +1144,7 @@ export default function LandingPage() {
         </section>
 
         {/* PREGUNTAS FRECUENTES (FAQ) */}
-        <section id="faq" className="scroll-mt-24 mx-auto max-w-4xl px-4 pb-20 sm:px-6 lg:px-8 space-y-8">
+        <section id="faq" className="scroll-mt-24 mx-auto max-w-4xl overflow-x-hidden px-4 pb-20 sm:px-6 lg:px-8 space-y-8">
           <div className="space-y-2 text-center">
             <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
               — Preguntas frecuentes
@@ -1044,11 +1187,11 @@ export default function LandingPage() {
         </section>
 
         {/* BLOQUE ENMARCADO DE CONTACTO Y EVALUACIÓN ENTERPRISE */}
-        <section id="contacto" className="scroll-mt-24 mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
-          <div className="neu-surface p-6 sm:p-10">
+        <section id="contacto" className="scroll-mt-24 mx-auto max-w-6xl overflow-x-hidden px-4 pb-20 sm:px-6 lg:px-8">
+          <div className="neu-surface p-5 sm:p-10">
             <div className="grid gap-8 lg:grid-cols-12 lg:gap-10 items-start">
               {/* Columna izquierda: propuesta + correo comercial + acceso demo */}
-              <div className="lg:col-span-6 space-y-6">
+              <div className="lg:col-span-6 min-w-0 space-y-6">
                 <div className="space-y-2.5">
                   <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
                     — Contacto y evaluación Enterprise
@@ -1111,7 +1254,7 @@ export default function LandingPage() {
               </div>
 
               {/* Columna derecha: Formulario breve Enterprise */}
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-6 min-w-0">
                 <div className="neu-pressed rounded-2xl p-5 sm:p-6">
                   {leadSent ? (
                     <div className="space-y-4 py-4 text-center">
@@ -1237,7 +1380,7 @@ export default function LandingPage() {
       </main>
 
       {/* Footer institucional Grafito */}
-      <footer className="neu-sidebar border-t border-[var(--neu-border-muted)]">
+      <footer className="max-w-full overflow-x-hidden neu-sidebar border-t border-[var(--neu-border-muted)]">
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid gap-8 md:grid-cols-12">
             <div className="md:col-span-6 space-y-3">

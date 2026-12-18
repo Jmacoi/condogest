@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-dvh antialiased transition-colors duration-200">
+      <body className="min-h-dvh max-w-full overflow-x-clip antialiased transition-colors duration-200">
         <ThemeProvider>
           <ToastProvider>
             <AuthProvider>{children}</AuthProvider>
