@@ -209,10 +209,27 @@ export default function LandingPage() {
       : "/portal";
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
+    let rafId: number | null = null;
+    const update = () => {
+      rafId = null;
+      const y = window.scrollY;
+      setScrolled((prev) => {
+        if (!prev && y > 32) return true;
+        if (prev && y < 12) return false;
+        return prev;
+      });
+    };
+    update();
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(update);
+      }
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
@@ -267,23 +284,23 @@ export default function LandingPage() {
 
   return (
     <div id="inicio" className="min-h-dvh max-w-full overflow-x-clip bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
-      {/* Navbar con transición suave a cápsula flotante al hacer scroll */}
-      <div
-        className={`sticky top-0 z-30 transition-all duration-300 ${
-          scrolled
-            ? "bg-[var(--neu-bg)]/95 px-4 pt-3 pb-1.5 backdrop-blur-xs sm:px-6 lg:px-8"
-            : "bg-transparent px-4 pt-3 pb-1 sm:px-6 lg:px-8 lg:pt-4"
-        }`}
-      >
-        <header
-          className={`mx-auto flex min-h-16 items-center justify-between gap-3 transition-all duration-300 ${
-            scrolled
-              ? "max-w-5xl neu-surface px-3.5 py-2 sm:px-5"
-              : "max-w-6xl border-b border-[var(--neu-border-muted)] px-1 py-2.5 sm:px-2"
-          }`}
-        >
+      {/* Navbar con transición GPU fluida a cápsula flotante sin reflow */}
+      <div className="sticky top-0 z-30 px-4 py-3 sm:px-6 lg:px-8">
+        <header className="relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-3 sm:px-5">
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 -z-10 neu-surface border border-[var(--neu-border-muted)] dark:border-white/[0.08] bg-[var(--neu-bg)]/95 backdrop-blur-xs transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] ${
+              scrolled ? "opacity-100 scale-100" : "opacity-0 scale-[0.985]"
+            }`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-2 bottom-0 h-px bg-[var(--neu-border-muted)] transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              scrolled ? "opacity-0" : "opacity-100"
+            }`}
+          />
           <a href="#inicio" className="flex items-center gap-2.5 sm:gap-3 min-w-0 rounded-2xl">
-            <BrandMark size="sm" variant={scrolled ? "subtle" : "surface"} />
+            <BrandMark size="sm" variant="surface" />
             <div className="min-w-0">
               <p className="text-base font-bold tracking-tight leading-tight text-[var(--neu-text-primary)] truncate">
                 CondoGest
