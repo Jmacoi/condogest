@@ -6,10 +6,12 @@ import {
   ArrowRight,
   Building,
   Check,
+  ChevronDown,
   Copy,
   Landmark,
   Layers,
   Mail,
+  Send,
   ShieldCheck,
   Sparkles,
   Users,
@@ -25,54 +27,11 @@ const ROTATING_WORDS = ["sistema", "panel", "flujo", "control"] as const;
 const MARQUEE_ITEMS = [
   { title: "Multimoneda BCV", sub: "USD · EUR · VES diario" },
   { title: "Conciliación FIFO", sub: "Liquidación automática" },
-  { title: "Alícuotas exactas", sub: "Precisión decimal" },
+  { title: "Alícuotas exactas", sub: "Sin hojas de cálculo" },
   { title: "Portal Residente", sub: "Recibos y pagos 24/7" },
   { title: "Cobranza WhatsApp", sub: "Recordatorios claros" },
-  { title: "Multi-condominio", sub: "Aislamiento por edificio" },
-  { title: "Auditoría inmutable", sub: "Trazabilidad completa" },
-] as const;
-
-const CAPABILITIES = [
-  {
-    index: "01",
-    title: "Facturación y Multimoneda BCV",
-    description:
-      "Sincronización diaria de tasas USD y EUR del BCV con respaldo histórico por fecha de pago. Prorrateo exacto por alícuotas, cuotas extraordinarias y fondo de reserva configurable sin hojas de cálculo.",
-    tag: "Precisión Decimal",
-    metricLabel: "Tasa BCV sincronizada",
-    metricValue: "USD / EUR → VES",
-    detail: "Cálculo oficial inmutable en backend",
-  },
-  {
-    index: "02",
-    title: "Conciliación Bancaria y Aplicación FIFO",
-    description:
-      "Valida comprobantes de Pago Móvil, Zelle, efectivo o transferencias desde una sola bandeja. Al aprobar un pago, CondoGest liquida automáticamente las cuotas más antiguas y registra cualquier saldo a favor.",
-    tag: "Cero descuadres",
-    metricLabel: "Orden de aplicación",
-    metricValue: "FIFO automático",
-    detail: "Recibos emitidos y conciliados en 1 clic",
-  },
-  {
-    index: "03",
-    title: "Portal del Residente y Comunidad 24/7",
-    description:
-      "Cada propietario consulta su estado de cuenta en tiempo real, descarga avisos en PDF, reporta pagos con comprobante, reserva áreas comunes, participa en votaciones y reporta averías.",
-    tag: "Transparencia total",
-    metricLabel: "Autoservicio vecinal",
-    metricValue: "24/7 desde móvil",
-    detail: "Menos consultas repetitivas por chat",
-  },
-  {
-    index: "04",
-    title: "Tesorería, Proveedores y Multi-Condominio",
-    description:
-      "Administra desde una junta pequeña hasta decenas de edificios con aislamiento estricto. Controla cuentas bancarias, cuentas por pagar a proveedores, nómina de personal, presupuesto anual y auditoría.",
-    tag: "Escala empresarial",
-    metricLabel: "Arquitectura SaaS",
-    metricValue: "Multi-edificio",
-    detail: "Roles Administrador, Junta y Residente",
-  },
+  { title: "Multi-condominio", sub: "Varios edificios, un panel" },
+  { title: "Historial transparente", sub: "Respaldo de cada recibo" },
 ] as const;
 
 const PROCESS_STEPS = [
@@ -100,7 +59,7 @@ const PROCESS_STEPS = [
     code: "02 / 03",
     title: "Carga gastos y emite avisos BCV",
     summary:
-      "Registra la relación mensual (o clona el mes anterior en 1 clic). CondoGest prorratea cada rubro con precisión decimal y calcula el equivalente actualizado en bolívares.",
+      "Registra la relación mensual (o clona el mes anterior en 1 clic). CondoGest prorratea cada rubro y calcula el equivalente actualizado en bolívares.",
     bullets: [
       "Soporte para gastos ordinarios, extraordinarios y por torre",
       "Tasa BCV diaria USD y EUR vinculada automáticamente",
@@ -121,7 +80,7 @@ const PROCESS_STEPS = [
     summary:
       "Los residentes suben su comprobante desde el portal. Tú verificas y apruebas en segundos mientras el sistema actualiza solvencia, tesorería y alertas de morosidad.",
     bullets: [
-      "Liquidación FIFO automática a las cuotas más antiguas",
+      "Liquidación automática de las cuotas más antiguas primero",
       "Recordatorios de cobranza por WhatsApp con monto en Bs. y USD",
       "Balance mensual en PDF listo para asambleas de copropietarios",
     ],
@@ -143,7 +102,7 @@ const PLANS = [
     price: "$15",
     period: "/mes",
     featured: false,
-    ctaLabel: "Probar gratis",
+    ctaLabel: "Probar Demo Gratis",
     ctaHref: "/registro",
     highlights: [
       "Facturación y alícuotas automáticas",
@@ -159,7 +118,7 @@ const PLANS = [
     price: "$35",
     period: "/mes",
     featured: false,
-    ctaLabel: "Probar gratis",
+    ctaLabel: "Probar Demo Gratis",
     ctaHref: "/registro",
     highlights: [
       "Todo lo del plan Emprendedor",
@@ -175,7 +134,7 @@ const PLANS = [
     price: "$70",
     period: "/mes",
     featured: true,
-    ctaLabel: "Empezar demo",
+    ctaLabel: "Probar Demo Gratis",
     ctaHref: "/registro",
     highlights: [
       "Todo lo del plan Residencial",
@@ -202,6 +161,25 @@ const PLANS = [
   },
 ] as const;
 
+const FAQ_ITEMS = [
+  {
+    q: "¿Cómo migramos nuestro condominio si hoy llevamos todo en Excel?",
+    a: "Puedes importar tu directorio de apartamentos, alícuotas y propietarios directamente desde una plantilla de Excel en minutos. Los saldos pendientes y fondos actuales se cargan como punto de partida para que comiences a emitir recibos de inmediato sin rehacer el historial.",
+  },
+  {
+    q: "¿Cómo maneja CondoGest los pagos mixtos en dólares y bolívares a tasa BCV?",
+    a: "El sistema sincroniza la tasa oficial BCV de USD y EUR cada día. Si un propietario paga una parte en Pago Móvil (Bs.) y otra en Zelle o efectivo (USD), cada pago queda respaldado con la tasa exacta de su fecha y se abona automáticamente a sus cuotas más antiguas.",
+  },
+  {
+    q: "¿Los vecinos tienen que descargar una aplicación en su teléfono?",
+    a: "No. El Portal del Residente funciona directamente desde el navegador de cualquier teléfono o computadora. Tus vecinos entran con su enlace o código de condominio para revisar su saldo, descargar recibos PDF y reportar pagos sin ocupar memoria en su celular.",
+  },
+  {
+    q: "¿Qué pasa cuando cambia la junta de condominio o el administrador?",
+    a: "Toda la información, comprobantes, gastos y actas pertenecen al condominio, no a una cuenta personal. En el relevo de junta solo asignas el acceso a los nuevos miembros y retiras los anteriores: el edificio conserva 100% de su historia contable intacta.",
+  },
+] as const;
+
 const CONTACT_EMAIL = "contacto@condogest.app";
 
 export default function LandingPage() {
@@ -209,7 +187,14 @@ export default function LandingPage() {
   const [scrolled, setScrolled] = useState(false);
   const [wordIdx, setWordIdx] = useState(0);
   const [activeStep, setActiveStep] = useState(0);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copiedEmail, setCopiedEmail] = useState(false);
+
+  // Formulario breve Enterprise
+  const [leadNombre, setLeadNombre] = useState("");
+  const [leadEdificios, setLeadEdificios] = useState("2 a 5 edificios");
+  const [leadContacto, setLeadContacto] = useState("");
+  const [leadSent, setLeadSent] = useState(false);
 
   const dashboardHref =
     user && (user.membresias.length === 0 || isAdminRole(activeMembresia?.rol))
@@ -251,6 +236,12 @@ export default function LandingPage() {
     }
   }
 
+  function handleLeadSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!leadNombre.trim() || !leadContacto.trim()) return;
+    setLeadSent(true);
+  }
+
   const currentStep = PROCESS_STEPS[activeStep];
 
   return (
@@ -286,16 +277,19 @@ export default function LandingPage() {
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--neu-text-secondary)]"
             aria-label="Secciones principales"
           >
-            <a href="#capacidades" className="hover:text-[var(--neu-accent)] transition-colors">
+            <a href="#capacidades" className="hover:text-[var(--neu-accent)] transition-colors duration-200">
               Capacidades
             </a>
-            <a href="#proceso" className="hover:text-[var(--neu-accent)] transition-colors">
+            <a href="#proceso" className="hover:text-[var(--neu-accent)] transition-colors duration-200">
               Proceso
             </a>
-            <a href="#planes" className="hover:text-[var(--neu-accent)] transition-colors">
+            <a href="#planes" className="hover:text-[var(--neu-accent)] transition-colors duration-200">
               Planes
             </a>
-            <a href="#contacto" className="hover:text-[var(--neu-accent)] transition-colors">
+            <a href="#faq" className="hover:text-[var(--neu-accent)] transition-colors duration-200">
+              Preguntas
+            </a>
+            <a href="#contacto" className="hover:text-[var(--neu-accent)] transition-colors duration-200">
               Contacto
             </a>
           </nav>
@@ -305,7 +299,7 @@ export default function LandingPage() {
             {!loading && user ? (
               <Link
                 href={dashboardHref}
-                className="neu-button neu-button--primary min-h-0 h-11 px-4 text-xs sm:text-sm"
+                className="neu-button neu-button--primary min-h-0 h-11 px-4 text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5"
               >
                 <span>Ir a mi panel</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -314,15 +308,15 @@ export default function LandingPage() {
               <>
                 <Link
                   href="/login"
-                  className="hidden sm:inline-flex neu-button min-h-0 h-11 px-4 text-sm"
+                  className="hidden sm:inline-flex neu-button min-h-0 h-11 px-4 text-sm transition-all duration-200 hover:-translate-y-0.5"
                 >
                   Iniciar sesión
                 </Link>
                 <Link
                   href="/registro"
-                  className="neu-button neu-button--primary min-h-0 h-11 px-3.5 sm:px-4 text-xs sm:text-sm"
+                  className="neu-button neu-button--primary min-h-0 h-11 px-3.5 sm:px-4 text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5"
                 >
-                  <span>Probar Demo</span>
+                  <span>Probar Demo Gratis</span>
                   <ArrowRight className="h-4 w-4 shrink-0 hidden sm:inline" aria-hidden="true" />
                 </Link>
               </>
@@ -347,7 +341,7 @@ export default function LandingPage() {
             <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
               <div className="lg:col-span-6 space-y-6">
                 <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
-                  — Plataforma PropTech &amp; FinTech · Multimoneda BCV
+                  — Gestión Financiera y Cobranza · Multimoneda BCV
                 </p>
 
                 <h1 className="text-4xl font-bold tracking-tight text-[var(--neu-text-primary)] sm:text-5xl lg:text-[3.25rem] lg:leading-[1.08]">
@@ -370,45 +364,58 @@ export default function LandingPage() {
                   <strong className="font-semibold text-[var(--neu-text-primary)]">
                     juntas de condominio
                   </strong>
-                  . Controla alícuotas, conciliación bancaria FIFO, tasas BCV diarias y el portal de
-                  residentes con rigor financiero y cercanía humana.
+                  . Controla alícuotas, conciliación bancaria, tasas BCV diarias y el portal de
+                  vecinos con claridad y sin hojas de cálculo.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                {/* Único CTA primario de alto contraste en el Hero */}
+                <div className="pt-1">
                   {!loading && user ? (
-                    <Link href={dashboardHref} className="neu-button neu-button--primary text-sm">
-                      <span>Abrir mi panel</span>
+                    <Link
+                      href={dashboardHref}
+                      className="neu-button neu-button--primary h-12 px-6 text-sm sm:text-base transition-all duration-200 hover:-translate-y-0.5"
+                    >
+                      <span>Ir a mi panel</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   ) : (
-                    <>
-                      <Link href="/registro" className="neu-button neu-button--primary text-sm">
-                        <span>Crear cuenta demo gratis</span>
-                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      </Link>
-                      <Link href="/login" className="neu-button text-sm sm:hidden">
-                        Iniciar sesión
-                      </Link>
-                      <Link href="/unirse" className="neu-button text-sm">
-                        Soy residente · Unirme
-                      </Link>
-                    </>
+                    <Link
+                      href="/registro"
+                      className="neu-button neu-button--primary h-12 px-6 text-sm sm:text-base transition-all duration-200 hover:-translate-y-0.5"
+                    >
+                      <span>Probar Demo Gratis</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-medium text-[var(--neu-text-muted)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                    Condominio demo listo al instante
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                    Sin tarjeta para probar
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                    Modo Día y Noche descansado
-                  </span>
+                <div className="space-y-3 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[var(--neu-text-muted)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
+                      Condominio demo listo al instante
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
+                      Sin tarjeta para probar
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
+                      Modo Día y Noche descansado
+                    </span>
+                  </div>
+
+                  {(!user || loading) && (
+                    <p className="text-xs text-[var(--neu-text-secondary)]">
+                      ¿Vives en un edificio administrado con CondoGest?{" "}
+                      <Link
+                        href="/unirse"
+                        className="font-semibold text-[var(--neu-accent)] underline underline-offset-4 hover:text-[var(--neu-accent-hover)] transition-colors duration-200"
+                      >
+                        Soy residente · Unirme
+                      </Link>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -521,7 +528,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Cinta horizontal continua de capacidades (estilo editorial Lumi) */}
+          {/* Cinta horizontal continua de capacidades */}
           <div className="relative border-y border-[var(--neu-border-muted)] bg-[var(--neu-surface-subtle)]/70 py-4 overflow-hidden">
             <div className="cg-marquee-track" aria-label="Capacidades de la plataforma">
               {[0, 1].map((dup) => (
@@ -543,7 +550,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* CAPACIDADES EN FILAS EDITORIALES NUMERADAS (01 - 04) */}
+        {/* CAPACIDADES EN BENTO GRID 2x2 LIMPIO */}
         <section id="capacidades" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-2 mb-12">
             <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
@@ -555,56 +562,191 @@ export default function LandingPage() {
             </h2>
           </div>
 
-          <div className="divide-y divide-[var(--neu-border-muted)] border-y border-[var(--neu-border-muted)]">
-            {CAPABILITIES.map((cap) => (
-              <article
-                key={cap.index}
-                className="grid items-center gap-6 py-8 lg:grid-cols-12 lg:gap-10"
-              >
-                <div className="lg:col-span-7 flex items-start gap-5">
-                  <span className="font-mono text-sm font-semibold neu-text-brass pt-1 shrink-0">
-                    {cap.index}
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Bento 01: Facturación y Tasas BCV */}
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold neu-text-brass">01</span>
+                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                    Multimoneda BCV
                   </span>
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h3 className="text-xl font-bold tracking-tight text-[var(--neu-text-primary)]">
-                        {cap.title}
-                      </h3>
-                      <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
-                        {cap.tag}
-                      </span>
-                    </div>
-                    <p className="text-sm sm:text-base leading-relaxed text-[var(--neu-text-secondary)]">
-                      {cap.description}
+                </div>
+                <h3 className="text-xl font-bold tracking-tight text-[var(--neu-text-primary)]">
+                  Facturación clara con tasa BCV diaria
+                </h3>
+                <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)] line-clamp-2">
+                  Calcula alícuotas, fondo de reserva y avisos en USD o EUR con su equivalente
+                  actualizado en bolívares sin tocar fórmulas.
+                </p>
+              </div>
+
+              {/* Mini-componente UI: Snapshot Tasas BCV */}
+              <div className="neu-pressed rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--neu-text-muted)]">
+                  <span className="uppercase tracking-wider">Tasas BCV del Día</span>
+                  <span className="inline-flex items-center gap-1.5 text-[var(--neu-success)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--neu-success)]" />
+                    Sincronizada
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="neu-subtle px-3 py-2">
+                    <p className="text-[11px] text-[var(--neu-text-muted)]">USD / VES</p>
+                    <p className="font-mono text-sm font-bold tabular-nums text-[var(--neu-text-primary)]">
+                      Bs.&nbsp;52,4800
+                    </p>
+                  </div>
+                  <div className="neu-subtle px-3 py-2">
+                    <p className="text-[11px] text-[var(--neu-text-muted)]">EUR / VES</p>
+                    <p className="font-mono text-sm font-bold tabular-nums text-[var(--neu-text-primary)]">
+                      Bs.&nbsp;56,8200
                     </p>
                   </div>
                 </div>
+              </div>
+            </article>
 
-                <div className="lg:col-span-5">
-                  <div className="neu-surface p-4 sm:p-5 flex items-center justify-between gap-4">
-                    <div className="min-w-0 space-y-1">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--neu-text-muted)]">
-                        {cap.metricLabel}
-                      </p>
-                      <p className="text-lg font-bold tracking-tight text-[var(--neu-accent)]">
-                        {cap.metricValue}
-                      </p>
-                      <p className="text-xs text-[var(--neu-text-secondary)]">{cap.detail}</p>
-                    </div>
-                    <div className="neu-pressed flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-mono text-xs font-bold neu-text-brass">
-                      {cap.index}
-                    </div>
+            {/* Bento 02: Conciliación Bancaria y Pagos FIFO */}
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold neu-text-brass">02</span>
+                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                    Cero descuadres
+                  </span>
+                </div>
+                <h3 className="text-xl font-bold tracking-tight text-[var(--neu-text-primary)]">
+                  Conciliación rápida de comprobantes
+                </h3>
+                <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)] line-clamp-2">
+                  Aprueba Pago Móvil, Zelle o efectivo en segundos; cada abono liquida primero las
+                  cuotas más antiguas y guarda saldos a favor.
+                </p>
+              </div>
+
+              {/* Mini-componente UI: Fila de Conciliación FIFO */}
+              <div className="neu-pressed rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--neu-text-primary)] truncate">
+                      Torre A · Apt 4B
+                    </p>
+                    <p className="text-[11px] text-[var(--neu-text-muted)]">
+                      Pago Móvil · Ref. #004829
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-sm font-bold tabular-nums text-[var(--neu-accent)]">
+                      $&nbsp;185,00
+                    </span>
+                    <Badge variant="success">Conciliado</Badge>
                   </div>
                 </div>
-              </article>
-            ))}
+                <div className="flex items-center justify-between border-t border-[var(--neu-border-muted)] pt-2.5 text-[11px]">
+                  <span className="text-[var(--neu-text-muted)]">Orden aplicado</span>
+                  <span className="font-mono font-semibold text-[var(--neu-text-primary)]">
+                    Ene ✓ → Feb ✓ → Mar ✓
+                  </span>
+                </div>
+              </div>
+            </article>
+
+            {/* Bento 03: Portal del Residente 24/7 */}
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold neu-text-brass">03</span>
+                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                    Sin descargar app
+                  </span>
+                </div>
+                <h3 className="text-xl font-bold tracking-tight text-[var(--neu-text-primary)]">
+                  Portal del Residente y Comunidad 24/7
+                </h3>
+                <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)] line-clamp-2">
+                  Cada propietario revisa su estado de cuenta, descarga recibos PDF, reporta pagos y
+                  reserva áreas comunes desde su teléfono.
+                </p>
+              </div>
+
+              {/* Mini-componente UI: Tarjeta Portal Vecino */}
+              <div className="neu-pressed rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[var(--neu-text-primary)]">
+                      Mi Apartamento · 7C
+                    </p>
+                    <p className="text-[11px] text-[var(--neu-text-muted)]">Saldo actual: $&nbsp;0,00</p>
+                  </div>
+                  <Badge variant="success">Solvente</Badge>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="neu-subtle px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-text-primary)]">
+                    Recibo PDF
+                  </span>
+                  <span className="neu-subtle px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-accent)]">
+                    Reportar pago
+                  </span>
+                  <span className="neu-subtle px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                    Áreas comunes
+                  </span>
+                </div>
+              </div>
+            </article>
+
+            {/* Bento 04: Control de Edificios y Tesorería */}
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold neu-text-brass">04</span>
+                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                    Multi-condominio
+                  </span>
+                </div>
+                <h3 className="text-xl font-bold tracking-tight text-[var(--neu-text-primary)]">
+                  Tesorería, proveedores y varios edificios
+                </h3>
+                <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)] line-clamp-2">
+                  Lleva cuentas bancarias, nómina, proveedores y balances para asambleas en uno o
+                  múltiples condominios desde el mismo panel.
+                </p>
+              </div>
+
+              {/* Mini-componente UI: Selector Multi-edificio + Fondo */}
+              <div className="neu-pressed rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                  <span className="neu-sidebar rounded-lg px-2.5 py-1 text-[var(--neu-accent)]">
+                    Res. Altamira Park
+                  </span>
+                  <span className="neu-subtle px-2.5 py-1 text-[var(--neu-text-secondary)]">
+                    Torre Las Mercedes
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[var(--neu-text-muted)]">Meta Fondo de Reserva</span>
+                    <span className="font-mono font-bold text-[var(--neu-success)]">84%</span>
+                  </div>
+                  <div className="neu-subtle h-2 w-full rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: "84%",
+                        background: "linear-gradient(90deg, var(--neu-primary-bg), var(--neu-brass))",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </article>
           </div>
 
           {/* Dos perfiles objetivo */}
-          <div className="mt-14 grid gap-6 md:grid-cols-2">
-            <article className="neu-surface p-6 space-y-3">
+          <div className="mt-8 grid gap-6 md:grid-cols-2">
+            <article className="neu-subtle p-6 space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="neu-pressed flex h-11 w-11 items-center justify-center rounded-2xl text-[var(--neu-accent)]">
+                <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl text-[var(--neu-accent)]">
                   <Building className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
@@ -612,19 +754,15 @@ export default function LandingPage() {
                     Para Administradoras Profesionales
                   </h3>
                   <p className="text-xs text-[var(--neu-text-secondary)]">
-                    Cartera multi-edificio, nómina, proveedores y auditoría inmutable
+                    Cartera multi-edificio, nómina, proveedores y control de equipo
                   </p>
                 </div>
               </div>
-              <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)]">
-                Cambia entre edificios al instante con aislamiento estricto de datos, reportes
-                consolidados y control de roles para todo tu equipo contable.
-              </p>
             </article>
 
-            <article className="neu-surface p-6 space-y-3">
+            <article className="neu-subtle p-6 space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="neu-pressed flex h-11 w-11 items-center justify-center rounded-2xl neu-text-brass">
+                <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl neu-text-brass">
                   <Users className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
@@ -632,19 +770,15 @@ export default function LandingPage() {
                     Para Juntas de Condominio
                   </h3>
                   <p className="text-xs text-[var(--neu-text-secondary)]">
-                    Claridad, transparencia y menos horas cuadrando recibos
+                    Cobranza por WhatsApp, balances claros y transparencia vecinal
                   </p>
                 </div>
               </div>
-              <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)]">
-                Emite avisos en minutos sin pelearte con Excel, envía recordatorios por WhatsApp y
-                dale a cada vecino acceso 24/7 a su estado de cuenta y recibos.
-              </p>
             </article>
           </div>
         </section>
 
-        {/* BLOQUE OSCURO INTERACTIVO: PROCESO EN 3 PASOS (Banda Grafito a ancho completo) */}
+        {/* BLOQUE OSCURO INTERACTIVO: PROCESO EN 3 PASOS */}
         <section id="proceso" className="scroll-mt-20 neu-sidebar cg-diag-grid border-y border-[var(--neu-border-muted)]">
           <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8">
             <div className="max-w-2xl space-y-2 mb-12">
@@ -657,7 +791,6 @@ export default function LandingPage() {
             </div>
 
             <div className="grid items-stretch gap-8 lg:grid-cols-12">
-              {/* Acordeón clickeable / auto-avanzable */}
               <div className="lg:col-span-6 flex flex-col gap-3" role="tablist" aria-label="Pasos del proceso">
                 {PROCESS_STEPS.map((step, idx) => {
                   const isActive = idx === activeStep;
@@ -668,7 +801,7 @@ export default function LandingPage() {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => setActiveStep(idx)}
-                      className={`relative overflow-hidden rounded-2xl p-5 text-left transition-all cursor-pointer ${
+                      className={`relative overflow-hidden rounded-2xl p-5 text-left transition-all duration-200 cursor-pointer ${
                         isActive
                           ? "neu-pressed border border-[var(--neu-accent)]/40"
                           : "border border-[var(--neu-border-muted)] bg-[var(--neu-surface-subtle)]/40 hover:bg-[var(--neu-surface-subtle)]"
@@ -704,7 +837,6 @@ export default function LandingPage() {
                 })}
               </div>
 
-              {/* Tarjeta sincronizada a la derecha */}
               <div className="lg:col-span-6">
                 <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-[var(--neu-border-muted)] bg-[var(--neu-surface-subtle)] p-6 sm:p-7">
                   <span
@@ -774,7 +906,7 @@ export default function LandingPage() {
             {PLANS.map((plan) => (
               <article
                 key={plan.code}
-                className={`neu-surface relative flex flex-col justify-between p-5 space-y-5 ${
+                className={`neu-surface relative flex flex-col justify-between p-5 space-y-5 transition-all duration-200 hover:-translate-y-0.5 ${
                   plan.featured ? "border-2 border-[var(--neu-brass)]" : ""
                 }`}
               >
@@ -817,7 +949,7 @@ export default function LandingPage() {
                 {plan.ctaHref.startsWith("#") ? (
                   <a
                     href={plan.ctaHref}
-                    className={`neu-button w-full text-xs sm:text-sm ${
+                    className={`neu-button w-full text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5 ${
                       plan.featured ? "neu-button--primary" : ""
                     }`}
                   >
@@ -826,7 +958,7 @@ export default function LandingPage() {
                 ) : (
                   <Link
                     href={plan.ctaHref}
-                    className={`neu-button w-full text-xs sm:text-sm ${
+                    className={`neu-button w-full text-xs sm:text-sm transition-all duration-200 hover:-translate-y-0.5 ${
                       plan.featured ? "neu-button--primary" : ""
                     }`}
                   >
@@ -838,82 +970,236 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* PREGUNTAS FRECUENTES (FAQ) */}
+        <section id="faq" className="scroll-mt-24 mx-auto max-w-4xl px-4 pb-20 sm:px-6 lg:px-8 space-y-8">
+          <div className="space-y-2 text-center">
+            <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
+              — Preguntas frecuentes
+            </p>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Dudas comunes antes de dar el paso
+            </h2>
+          </div>
+
+          <div className="space-y-3.5">
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={item.q} className="neu-surface overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 sm:px-6 sm:py-5 text-left cursor-pointer transition-colors duration-200 hover:bg-[var(--neu-surface-subtle)]/60"
+                  >
+                    <span className="text-sm sm:text-base font-semibold text-[var(--neu-text-primary)]">
+                      {item.q}
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`h-5 w-5 shrink-0 text-[var(--neu-accent)] transition-transform duration-200 ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="border-t border-[var(--neu-border-muted)] px-5 pb-5 pt-3.5 sm:px-6 text-sm leading-relaxed text-[var(--neu-text-secondary)]">
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* BLOQUE ENMARCADO DE CONTACTO Y EVALUACIÓN ENTERPRISE */}
         <section id="contacto" className="scroll-mt-24 mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
-          <div className="neu-surface p-6 sm:p-10 space-y-8">
-            <div className="grid items-center gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-7 space-y-2.5">
-                <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
-                  — Contacto y evaluación
-                </p>
-                <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                  ¿Administras varios edificios o quieres una propuesta a medida?
-                </h2>
-                <p className="text-sm sm:text-base text-[var(--neu-text-secondary)]">
-                  Prueba la plataforma completa hoy mismo con nuestro Modo Demo o escríbenos para
-                  coordinar la migración de tu cartera de condominios.
-                </p>
-              </div>
-              <div className="lg:col-span-5 flex flex-wrap gap-3 lg:justify-end">
-                <Link href="/registro" className="neu-button neu-button--primary text-sm">
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  <span>Probar Modo Demo</span>
-                </Link>
-                <Link href="/login" className="neu-button text-sm">
-                  Iniciar sesión
-                </Link>
-              </div>
-            </div>
-
-            <div className="grid gap-4 border-t border-[var(--neu-border-muted)] pt-6 md:grid-cols-2">
-              <div className="neu-subtle flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="neu-pressed flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--neu-accent)]">
-                    <Mail className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-[var(--neu-text-muted)]">Correo comercial</p>
-                    <p className="font-mono text-sm font-semibold text-[var(--neu-text-primary)] truncate">
-                      {CONTACT_EMAIL}
-                    </p>
-                  </div>
+          <div className="neu-surface p-6 sm:p-10">
+            <div className="grid gap-8 lg:grid-cols-12 lg:gap-10 items-start">
+              {/* Columna izquierda: propuesta + correo comercial + acceso demo */}
+              <div className="lg:col-span-6 space-y-6">
+                <div className="space-y-2.5">
+                  <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] neu-text-brass">
+                    — Contacto y evaluación Enterprise
+                  </p>
+                  <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                    ¿Administras varios edificios o necesitas una propuesta a medida?
+                  </h2>
+                  <p className="text-sm sm:text-base text-[var(--neu-text-secondary)]">
+                    Déjanos tus datos para preparar una evaluación personalizada o entra hoy mismo a
+                    probar el sistema completo sin compromiso.
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  className="neu-button min-h-0 h-9 px-3 text-xs shrink-0"
-                >
-                  {copiedEmail ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                      <span>Copiado</span>
-                    </>
+
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href="/registro"
+                    className="neu-button neu-button--primary text-sm transition-all duration-200 hover:-translate-y-0.5"
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    <span>Probar Demo Gratis</span>
+                  </Link>
+                  <Link
+                    href="/unirse"
+                    className="neu-button text-sm transition-all duration-200 hover:-translate-y-0.5"
+                  >
+                    Unirme como residente
+                  </Link>
+                </div>
+
+                <div className="neu-subtle flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="neu-pressed flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--neu-accent)]">
+                      <Mail className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[var(--neu-text-muted)]">Correo comercial</p>
+                      <p className="font-mono text-sm font-semibold text-[var(--neu-text-primary)] truncate">
+                        {CONTACT_EMAIL}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    className="neu-button min-h-0 h-9 px-3 text-xs shrink-0 transition-all duration-200 hover:-translate-y-0.5"
+                  >
+                    {copiedEmail ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copiar dirección</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Columna derecha: Formulario breve Enterprise */}
+              <div className="lg:col-span-6">
+                <div className="neu-pressed rounded-2xl p-5 sm:p-6">
+                  {leadSent ? (
+                    <div className="space-y-4 py-4 text-center">
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl neu-surface text-[var(--neu-success)]">
+                        <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="text-base font-bold text-[var(--neu-text-primary)]">
+                          ¡Solicitud registrada, {leadNombre}!
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[var(--neu-text-secondary)]">
+                          Recibimos tu interés para <strong>{leadEdificios}</strong>. Te contactaremos
+                          por <strong>{leadContacto}</strong> o puedes enviarnos el resumen directo por
+                          correo ahora mismo.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+                        <a
+                          href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
+                            `Evaluación Enterprise CondoGest — ${leadNombre}`
+                          )}&body=${encodeURIComponent(
+                            `Hola equipo de CondoGest,\n\nSoy ${leadNombre}.\nCantidad de edificios: ${leadEdificios}\nWhatsApp o correo: ${leadContacto}\n\nQuisiera coordinar una evaluación del plan Enterprise.`
+                          )}`}
+                          className="neu-button neu-button--primary min-h-0 h-10 px-4 text-xs transition-all duration-200 hover:-translate-y-0.5"
+                        >
+                          <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Enviar por correo</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLeadSent(false);
+                            setLeadNombre("");
+                            setLeadContacto("");
+                          }}
+                          className="neu-button min-h-0 h-10 px-4 text-xs transition-all duration-200"
+                        >
+                          Nueva consulta
+                        </button>
+                      </div>
+                    </div>
                   ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Copiar dirección</span>
-                    </>
-                  )}
-                </button>
-              </div>
+                    <form onSubmit={handleLeadSubmit} className="space-y-4">
+                      <div>
+                        <h3 className="text-base font-bold text-[var(--neu-text-primary)]">
+                          Solicitar evaluación Enterprise
+                        </h3>
+                        <p className="text-xs text-[var(--neu-text-secondary)] mt-0.5">
+                          Te respondemos con un plan a la medida de tu cartera.
+                        </p>
+                      </div>
 
-              <div className="neu-subtle flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="neu-pressed flex h-10 w-10 shrink-0 items-center justify-center rounded-xl neu-text-brass">
-                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-[var(--neu-text-muted)]">
-                      ¿Ya vives en un condominio con CondoGest?
-                    </p>
-                    <p className="text-sm font-semibold text-[var(--neu-text-primary)]">
-                      Activa tu acceso al Portal del Residente
-                    </p>
-                  </div>
+                      <div>
+                        <label
+                          htmlFor="lead-nombre"
+                          className="mb-1.5 block text-xs font-semibold text-[var(--neu-text-secondary)]"
+                        >
+                          Nombre o administradora
+                        </label>
+                        <input
+                          id="lead-nombre"
+                          type="text"
+                          required
+                          value={leadNombre}
+                          onChange={(e) => setLeadNombre(e.target.value)}
+                          placeholder="Ej. María Mendoza / Admin. Altamira"
+                          className="neu-input h-11 min-h-0 text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="lead-edificios"
+                          className="mb-1.5 block text-xs font-semibold text-[var(--neu-text-secondary)]"
+                        >
+                          Cantidad de edificios
+                        </label>
+                        <select
+                          id="lead-edificios"
+                          value={leadEdificios}
+                          onChange={(e) => setLeadEdificios(e.target.value)}
+                          className="neu-input h-11 min-h-0 text-sm cursor-pointer"
+                        >
+                          <option value="1 edificio">1 edificio (más de 200 unidades)</option>
+                          <option value="2 a 5 edificios">2 a 5 edificios</option>
+                          <option value="6 a 15 edificios">6 a 15 edificios</option>
+                          <option value="Más de 15 edificios">Más de 15 edificios</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="lead-contacto"
+                          className="mb-1.5 block text-xs font-semibold text-[var(--neu-text-secondary)]"
+                        >
+                          WhatsApp o correo electrónico
+                        </label>
+                        <input
+                          id="lead-contacto"
+                          type="text"
+                          required
+                          value={leadContacto}
+                          onChange={(e) => setLeadContacto(e.target.value)}
+                          placeholder="Ej. +58 412 555 0199 o correo@empresa.com"
+                          className="neu-input h-11 min-h-0 text-sm"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="neu-button neu-button--primary w-full text-sm transition-all duration-200 hover:-translate-y-0.5"
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        <span>Solicitar evaluación</span>
+                      </button>
+                    </form>
+                  )}
                 </div>
-                <Link href="/unirse" className="neu-button min-h-0 h-9 px-3 text-xs shrink-0">
-                  Unirme con código
-                </Link>
               </div>
             </div>
           </div>
@@ -946,22 +1232,27 @@ export default function LandingPage() {
               </p>
               <ul className="space-y-1.5 text-xs font-medium text-[var(--neu-text-secondary)]">
                 <li>
-                  <a href="#capacidades" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <a href="#capacidades" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Capacidades
                   </a>
                 </li>
                 <li>
-                  <a href="#proceso" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <a href="#proceso" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Proceso en 3 pasos
                   </a>
                 </li>
                 <li>
-                  <a href="#planes" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <a href="#planes" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Planes y precios
                   </a>
                 </li>
                 <li>
-                  <a href="#contacto" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <a href="#faq" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
+                    Preguntas frecuentes
+                  </a>
+                </li>
+                <li>
+                  <a href="#contacto" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Contacto
                   </a>
                 </li>
@@ -974,17 +1265,17 @@ export default function LandingPage() {
               </p>
               <ul className="space-y-1.5 text-xs font-medium text-[var(--neu-text-secondary)]">
                 <li>
-                  <Link href="/login" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <Link href="/login" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Iniciar sesión
                   </Link>
                 </li>
                 <li>
-                  <Link href="/registro" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <Link href="/registro" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Probar Demo Gratis
                   </Link>
                 </li>
                 <li>
-                  <Link href="/unirse" className="hover:text-[var(--neu-text-primary)] transition-colors">
+                  <Link href="/unirse" className="hover:text-[var(--neu-text-primary)] transition-colors duration-200">
                     Unirme como residente
                   </Link>
                 </li>
@@ -994,7 +1285,7 @@ export default function LandingPage() {
 
           <div className="mt-10 flex flex-col gap-2 border-t border-[var(--neu-border-muted)] pt-6 text-[11px] text-[var(--neu-text-secondary)] sm:flex-row sm:items-center sm:justify-between">
             <span>© {new Date().getFullYear()} CondoGest. Todos los derechos reservados.</span>
-            <span className="font-mono">Multimoneda BCV · Precisión Decimal · FIFO</span>
+            <span className="font-mono">Multimoneda BCV · Alícuotas Exactas · Conciliación FIFO</span>
           </div>
         </div>
       </footer>
