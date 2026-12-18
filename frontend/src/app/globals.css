@@ -62,3 +62,68 @@ body {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
 }
+
+/* Retícula arquitectónica sutil para el Hero de la landing */
+.cg-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(94, 85, 72, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(94, 85, 72, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+html.dark .cg-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(248, 240, 224, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(248, 240, 224, 0.045) 1px, transparent 1px);
+}
+
+/* Retícula diagonal sutil para la banda oscura de Proceso */
+.cg-diag-grid {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(245, 236, 218, 0.03) 0,
+    rgba(245, 236, 218, 0.03) 1px,
+    transparent 1px,
+    transparent 28px
+  );
+}
+
+@keyframes cg-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.cg-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: cg-marquee 32s linear infinite;
+}
+
+.cg-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes cg-step-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.cg-step-bar {
+  transform-origin: left center;
+  animation: cg-step-progress 6s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-marquee-track,
+  .cg-step-bar {
+    animation: none !important;
+  }
+}
