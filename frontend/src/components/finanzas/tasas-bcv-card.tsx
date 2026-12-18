@@ -97,13 +97,13 @@ export function TasasBcvCard({ tasas, showCruce = false, onSynced }: TasasBcvCar
       <CardContent>
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--neu-text-secondary)]">USD / VES</span>
+            <span className="text-xs font-medium text-[var(--neu-text-secondary)] whitespace-nowrap shrink-0">USD / VES</span>
             <span className="text-lg font-bold tabular-nums text-[var(--neu-text-primary)] whitespace-nowrap">
               Bs. {formatRate(current.usd_ves)}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--neu-text-secondary)]">EUR / VES</span>
+            <span className="text-xs font-medium text-[var(--neu-text-secondary)] whitespace-nowrap shrink-0">EUR / VES</span>
             <span className="text-base font-semibold tabular-nums text-[var(--neu-text-primary)] whitespace-nowrap">
               Bs. {formatRate(current.eur_ves)}
             </span>
@@ -120,7 +120,7 @@ export function TasasBcvCard({ tasas, showCruce = false, onSynced }: TasasBcvCar
         {notice && (
           <p
             className={`mt-1.5 text-[11px] font-semibold ${
-              notice.type === "ok" ? "text-[var(--neu-accent)]" : "text-[var(--neu-warning)]"
+              notice.type === "ok" ? "text-[var(--neu-success)]" : "text-[var(--neu-warning)]"
             }`}
           >
             {notice.text}

@@ -576,7 +576,7 @@ export default function InmueblesPage() {
               value={filterGrupo}
               onChange={(e) => setFilterGrupo(e.target.value)}
               aria-label="Filtrar por categoría"
-              className="w-full sm:w-44"
+              className="h-11 min-h-0 w-full sm:w-52"
             >
               <option value="">Todas las categorías</option>
               {grupos.map((g) => (
@@ -589,7 +589,7 @@ export default function InmueblesPage() {
               value={filterTipo}
               onChange={(e) => setFilterTipo(e.target.value)}
               aria-label="Filtrar por tipo de unidad"
-              className="w-full sm:w-40"
+              className="h-11 min-h-0 w-full sm:w-40"
             >
               <option value="">Todos los tipos</option>
               {(Object.keys(TIPO_UNIDAD_LABELS) as TipoUnidad[]).map((t) => (
@@ -598,13 +598,13 @@ export default function InmueblesPage() {
                 </option>
               ))}
             </Select>
-            <div className="relative w-full sm:w-60">
+            <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--neu-text-secondary)]" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar apto, torre o dueño..."
-                className="pl-10"
+                placeholder="Buscar unidad, torre o dueño..."
+                className="h-11 min-h-0 pl-10"
                 aria-label="Buscar inmuebles"
               />
             </div>
@@ -612,7 +612,7 @@ export default function InmueblesPage() {
         </CardHeader>
         <CardContent>
           {loading && inmuebles.length === 0 ? (
-            <TableSkeleton rows={6} cols={5} />
+            <TableSkeleton rows={6} cols={6} />
           ) : filtered.length === 0 ? (
             <EmptyState
               title="No se encontraron inmuebles"
@@ -628,7 +628,8 @@ export default function InmueblesPage() {
                   <th scope="col" className="hidden sm:table-cell py-3 pr-4 text-right">Alícuota</th>
                   <th scope="col" className="py-3 pr-3 text-right whitespace-nowrap">Deuda ({base})</th>
                   <th scope="col" className="hidden lg:table-cell py-3 pr-4 text-right whitespace-nowrap">Saldo a Favor</th>
-                  <th scope="col" className="py-3 text-right">Estado</th>
+                  <th scope="col" className="py-3 pr-3">Estado</th>
+                  <th scope="col" className="py-3 text-right">Acciones</th>
                 </tr>
               </thead>
                 <tbody className="divide-y divide-[var(--neu-shadow-dark)]/25">
@@ -678,11 +679,13 @@ export default function InmueblesPage() {
                         <td className="hidden lg:table-cell py-3.5 pr-4 text-right font-medium tabular-nums whitespace-nowrap text-[var(--neu-accent)]">
                           {formatMoney(inm.saldo_a_favor_base, base)}
                         </td>
+                        <td className="py-3.5 pr-3 whitespace-nowrap">
+                          <Badge variant={esMoroso ? "danger" : "success"}>
+                            {esMoroso ? "Moroso" : "Solvente"}
+                          </Badge>
+                        </td>
                         <td className="py-3.5 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
-                            <Badge variant={esMoroso ? "danger" : "success"}>
-                              {esMoroso ? "Moroso" : "Solvente"}
-                            </Badge>
                             {esMoroso && (
                               <a
                                 href={buildWhatsAppCobranzaUrl({

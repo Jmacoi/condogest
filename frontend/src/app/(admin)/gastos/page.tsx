@@ -306,7 +306,7 @@ export default function GastosPeriodosPage() {
           role="status"
           className={`neu-pressed flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-medium ${
             feedback.type === "success"
-              ? "text-[var(--neu-accent)]"
+              ? "text-[var(--neu-success)]"
               : "text-[var(--neu-danger)]"
           }`}
         >
@@ -362,7 +362,8 @@ export default function GastosPeriodosPage() {
                 {formatMoney(p.total_gastos_base, base)}
               </p>
               <p className="mt-0.5 text-xs text-[var(--neu-text-secondary)]">
-                {p.cantidad_gastos} gastos • {p.cantidad_avisos} avisos
+                {p.cantidad_gastos} {p.cantidad_gastos === 1 ? "gasto" : "gastos"} • {p.cantidad_avisos}{" "}
+                {p.cantidad_avisos === 1 ? "aviso" : "avisos"}
               </p>
             </button>
           );

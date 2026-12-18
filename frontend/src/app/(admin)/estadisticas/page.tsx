@@ -159,11 +159,23 @@ export default function EstadisticasModularesPage() {
 
   const tooltipStyle = {
     borderRadius: "16px",
-    border: "none",
+    border: "1px solid var(--neu-border-muted)",
     backgroundColor: "var(--neu-bg)",
     boxShadow: "var(--neu-elevation-md)",
     color: "var(--neu-text-primary)",
     fontSize: "12px",
+  };
+  const tooltipItemStyle = {
+    color: "var(--neu-text-primary)",
+    fontWeight: 600,
+  };
+  const tooltipLabelStyle = {
+    color: "var(--neu-text-secondary)",
+    fontWeight: 600,
+    marginBottom: "4px",
+  };
+  const barCursorStyle = {
+    fill: isDark ? "rgba(248, 240, 224, 0.06)" : "rgba(26, 34, 30, 0.05)",
   };
   const axisColor = isDark ? "#c6c0b4" : "#48524c";
   const gridColor = isDark ? "#3f3c36" : "#cfc9bd";
@@ -278,7 +290,13 @@ export default function EstadisticasModularesPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                     <XAxis dataKey="periodo" axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
                     <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                    <Tooltip formatter={(val: number) => formatMoney(val, base)} contentStyle={tooltipStyle} />
+                    <Tooltip
+                      cursor={barCursorStyle}
+                      formatter={(val: number) => formatMoney(val, base)}
+                      contentStyle={tooltipStyle}
+                      itemStyle={tooltipItemStyle}
+                      labelStyle={tooltipLabelStyle}
+                    />
                     <Legend wrapperStyle={{ fontSize: "12px", color: "var(--neu-text-secondary)" }} />
                     <Bar dataKey="Facturado" fill={isDark ? "#a6a094" : "#48524c"} radius={[8, 8, 0, 0]} maxBarSize={42} />
                     <Bar dataKey="Recaudado" fill={isDark ? "#5ea2c1" : "#1f6e91"} radius={[8, 8, 0, 0]} maxBarSize={42} />
@@ -341,7 +359,13 @@ export default function EstadisticasModularesPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
                     <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
                     <YAxis type="category" dataKey="nombre" width={110} axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 11 }} />
-                    <Tooltip formatter={(val: number) => formatMoney(val, base)} contentStyle={tooltipStyle} />
+                    <Tooltip
+                      cursor={barCursorStyle}
+                      formatter={(val: number) => formatMoney(val, base)}
+                      contentStyle={tooltipStyle}
+                      itemStyle={tooltipItemStyle}
+                      labelStyle={tooltipLabelStyle}
+                    />
                     <Bar dataKey="Deuda" fill={isDark ? "#f89ba6" : "#941e2c"} radius={[0, 8, 8, 0]} maxBarSize={24} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -375,12 +399,26 @@ export default function EstadisticasModularesPage() {
                 <div className="h-56 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
-                      <Pie data={rows} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2}>
+                      <Pie
+                        data={rows}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={48}
+                        outerRadius={80}
+                        paddingAngle={rows.length > 1 ? 2 : 0}
+                        stroke="none"
+                      >
                         {rows.map((_, idx) => (
-                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} stroke="none" />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(val: number) => formatMoney(val, base)} contentStyle={tooltipStyle} />
+                      <Tooltip
+                        formatter={(val: number) => formatMoney(val, base)}
+                        labelFormatter={() => ""}
+                        contentStyle={tooltipStyle}
+                        itemStyle={tooltipItemStyle}
+                        labelStyle={{ display: "none" }}
+                      />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, LogOut, ChevronDown, LayoutDashboard, Menu, X, Home, UserCircle2 } from "lucide-react";
+import { Building2, LogOut, LayoutDashboard, Menu, X, Home, UserCircle2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { isAdminRole, ROL_LABELS } from "@/lib/format";
@@ -101,27 +101,21 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
                   >
                     Condominio activo
                   </label>
-                  <div className="relative flex items-center">
-                    <select
-                      id="residente-condo-drawer"
-                      value={condo.id}
-                      onChange={(e) => {
-                        setActiveCondominioId(e.target.value);
-                        setMobileMenuOpen(false);
-                      }}
-                      className="neu-input h-11 min-h-0 appearance-none py-2 pl-4 pr-9 text-sm font-semibold cursor-pointer truncate"
-                    >
-                      {user.membresias.map((m) => (
-                        <option key={m.condominio.id} value={m.condominio.id}>
-                          {m.condominio.nombre}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      className="pointer-events-none absolute right-3 h-4 w-4 text-[var(--neu-text-secondary)]"
-                      aria-hidden="true"
-                    />
-                  </div>
+                  <select
+                    id="residente-condo-drawer"
+                    value={condo.id}
+                    onChange={(e) => {
+                      setActiveCondominioId(e.target.value);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="neu-input h-11 min-h-0 w-full py-2 px-3.5 text-sm font-semibold cursor-pointer truncate"
+                  >
+                    {user.membresias.map((m) => (
+                      <option key={m.condominio.id} value={m.condominio.id}>
+                        {m.condominio.nombre}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 
@@ -185,8 +179,9 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
       )}
 
       {/* Top Bar */}
-      <div className="sticky top-3 z-30 mx-auto max-w-2xl px-3.5 pt-3 sm:px-4">
-        <header className="neu-surface flex min-h-16 items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4">
+      <div className="sticky top-0 z-30 bg-[var(--neu-bg)] pt-3 pb-1">
+        <div className="mx-auto max-w-2xl px-3.5 sm:px-4">
+          <header className="neu-surface flex min-h-16 items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
@@ -204,28 +199,22 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
 
             <div className="min-w-0 flex-1">
               {user.membresias.length > 1 ? (
-                <div className="relative flex items-center max-w-full">
-                  <select
-                    aria-label="Seleccionar condominio"
-                    value={condo.id}
-                    onChange={(e) => setActiveCondominioId(e.target.value)}
-                    className="w-full appearance-none rounded-lg bg-transparent pr-6 text-sm font-bold text-[var(--neu-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2 cursor-pointer truncate"
-                  >
-                    {user.membresias.map((m) => (
-                      <option
-                        key={m.condominio.id}
-                        value={m.condominio.id}
-                        className="bg-[var(--neu-bg)] text-[var(--neu-text-primary)]"
-                      >
-                        {m.condominio.nombre}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    className="pointer-events-none absolute right-0 h-4 w-4 text-[var(--neu-text-secondary)]"
-                    aria-hidden="true"
-                  />
-                </div>
+                <select
+                  aria-label="Seleccionar condominio"
+                  value={condo.id}
+                  onChange={(e) => setActiveCondominioId(e.target.value)}
+                  className="w-full rounded-lg bg-transparent pr-2 text-sm font-bold text-[var(--neu-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--neu-accent)] focus-visible:outline-offset-2 cursor-pointer truncate"
+                >
+                  {user.membresias.map((m) => (
+                    <option
+                      key={m.condominio.id}
+                      value={m.condominio.id}
+                      className="bg-[var(--neu-bg)] text-[var(--neu-text-primary)]"
+                    >
+                      {m.condominio.nombre}
+                    </option>
+                  ))}
+                </select>
               ) : (
                 <p className="text-sm font-bold text-[var(--neu-text-primary)] truncate">{condo.nombre}</p>
               )}
@@ -266,6 +255,7 @@ export default function ResidenteLayout({ children }: { children: React.ReactNod
             </button>
           </div>
         </header>
+        </div>
       </div>
 
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-3.5 pt-5 sm:px-4 focus:outline-none">

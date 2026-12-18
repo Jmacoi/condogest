@@ -21,7 +21,6 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronDown,
   Smartphone,
   Sparkles,
   Settings2,
@@ -338,74 +337,72 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar simplificado */}
-        <header className="sticky top-3 z-30 mx-3.5 mt-3 flex min-h-16 items-center justify-between gap-2.5 px-3.5 py-2.5 neu-surface sm:mx-6 sm:px-5 lg:mx-8 lg:top-4 lg:mt-4">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Abrir menú"
-              aria-expanded={mobileMenuOpen}
-              className="neu-button h-11 w-11 shrink-0 p-0 rounded-2xl lg:hidden"
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </button>
+        <div className="sticky top-0 z-30 bg-[var(--neu-bg)] px-3.5 pt-3 pb-1 sm:px-6 lg:px-8 lg:pt-4">
+          <header className="flex min-h-16 items-center justify-between gap-2.5 px-3.5 py-2.5 neu-surface sm:px-5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Abrir menú"
+                aria-expanded={mobileMenuOpen}
+                className="neu-button h-11 w-11 shrink-0 p-0 rounded-2xl lg:hidden"
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
 
-            <div className="relative flex items-center gap-2.5 min-w-0 flex-1">
-              <label htmlFor="condominio-selector" className="sr-only">
-                Seleccionar condominio activo
-              </label>
-              <div className="relative flex items-center min-w-0 flex-1 sm:flex-initial">
-                <select
-                  id="condominio-selector"
-                  value={condo.id}
-                  onChange={(e) => {
-                    if (e.target.value === "__create__") {
-                      if (condo.es_demo) {
-                        router.push("/plan");
-                      } else {
-                        setCreateCondoOpen(true);
+              <div className="relative flex items-center gap-2.5 min-w-0 flex-1">
+                <label htmlFor="condominio-selector" className="sr-only">
+                  Seleccionar condominio activo
+                </label>
+                <div className="flex items-center min-w-0 flex-1 sm:flex-initial">
+                  <select
+                    id="condominio-selector"
+                    value={condo.id}
+                    onChange={(e) => {
+                      if (e.target.value === "__create__") {
+                        if (condo.es_demo) {
+                          router.push("/plan");
+                        } else {
+                          setCreateCondoOpen(true);
+                        }
+                        return;
                       }
-                      return;
-                    }
-                    setActiveCondominioId(e.target.value);
-                  }}
-                  className="neu-input h-11 min-h-0 w-full appearance-none py-2 pl-3.5 pr-9 text-sm font-semibold cursor-pointer sm:max-w-xs truncate"
-                >
-                  {user.membresias.map((m) => (
-                    <option key={m.condominio.id} value={m.condominio.id}>
-                      {m.condominio.nombre} ({m.condominio.moneda_base})
-                    </option>
-                  ))}
-                  <option value="__create__">+ Crear nuevo condominio</option>
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 h-4 w-4 text-[var(--neu-text-secondary)]"
-                  aria-hidden="true"
-                />
+                      setActiveCondominioId(e.target.value);
+                    }}
+                    className="neu-input h-11 min-h-0 w-full min-w-0 py-2 px-2.5 sm:px-3 text-sm font-semibold cursor-pointer sm:max-w-xs"
+                  >
+                    {user.membresias.map((m) => (
+                      <option key={m.condominio.id} value={m.condominio.id}>
+                        {m.condominio.nombre} ({m.condominio.moneda_base})
+                      </option>
+                    ))}
+                    <option value="__create__">+ Crear nuevo condominio</option>
+                  </select>
+                </div>
+
+                {(activeMembresia.rol === "administrador" || activeMembresia.rol === "superadmin") && (
+                  <button
+                    type="button"
+                    onClick={() => setEditCondoOpen(true)}
+                    title="Configuración del condominio"
+                    aria-label="Configuración del condominio"
+                    className="neu-button h-11 w-11 min-h-0 shrink-0 rounded-2xl p-0 text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)]"
+                  >
+                    <Settings2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+
+                <Badge variant="success" className="hidden md:inline-flex">
+                  Moneda: {condo.moneda_base}
+                </Badge>
               </div>
-
-              {(activeMembresia.rol === "administrador" || activeMembresia.rol === "superadmin") && (
-                <button
-                  type="button"
-                  onClick={() => setEditCondoOpen(true)}
-                  title="Configuración del condominio"
-                  aria-label="Configuración del condominio"
-                  className="neu-button h-11 w-11 min-h-0 shrink-0 rounded-2xl p-0 text-[var(--neu-text-secondary)] hover:text-[var(--neu-accent)]"
-                >
-                  <Settings2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )}
-
-              <Badge variant="success" className="hidden md:inline-flex">
-                Moneda: {condo.moneda_base}
-              </Badge>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <ThemeToggle />
-          </div>
-        </header>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <ThemeToggle />
+            </div>
+          </header>
+        </div>
 
         <main id="main-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-3.5 sm:p-6 lg:p-8 focus:outline-none">
           {user.email_verificado === false && (

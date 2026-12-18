@@ -105,16 +105,16 @@
    la paleta grafito sin cambiar sus clases. Las elevaciones se re-declaran porque
    var() se resuelve donde se declara la propiedad personalizada. */
 .neu-sidebar {
-  --neu-bg: #1b1f23;
-  --neu-surface-subtle: #22272d;
-  --neu-shadow-dark: #101215;
-  --neu-shadow-light: #262c32;
-  --neu-border-subtle: rgba(235, 238, 242, 0.06);
-  --neu-border-muted: rgba(235, 238, 242, 0.12);
-  --neu-control-edge: #6b747d;
-  --neu-text-primary: #edefee;
-  --neu-text-secondary: #9aa3ac;
-  --neu-text-muted: #9aa3ac;
+  --neu-bg: #201f1d;
+  --neu-surface-subtle: #272523;
+  --neu-shadow-dark: #12110f;
+  --neu-shadow-light: #2b2926;
+  --neu-border-subtle: rgba(245, 236, 218, 0.06);
+  --neu-border-muted: rgba(245, 236, 218, 0.12);
+  --neu-control-edge: #77736c;
+  --neu-text-primary: #f2eee6;
+  --neu-text-secondary: #a8a296;
+  --neu-text-muted: #a8a296;
   --neu-accent: #d3a45b;
   --neu-accent-hover: #e2b772;
   --neu-danger: #f89ba6;
@@ -351,6 +351,10 @@
   .neu-text { color: var(--neu-text-primary); }
   .neu-text-muted { color: var(--neu-text-secondary); }
   .neu-text-brass { color: var(--neu-brass-text); }
+}
+
+select.neu-input {
+  white-space: nowrap;
 }
 
 /* Scrollbar Neumórfico global (delgado, redondeado, sin flechas ni pista blanca) */

@@ -197,9 +197,10 @@ export default function DashboardPage() {
             </p>
             <Link
               href="/conciliacion"
-              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--neu-accent)] hover:text-[var(--neu-accent-hover)] transition-colors whitespace-nowrap"
             >
-              Ir a bandeja de conciliación <ArrowRight className="h-3.5 w-3.5" />
+              <span>Ir a conciliación</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </Link>
           </CardContent>
         </Card>
@@ -354,15 +355,18 @@ export default function DashboardPage() {
                       tick={{ fill: isDark ? "#c6c0b4" : "#48524c", fontSize: 12 }}
                     />
                     <Tooltip
+                      cursor={{ fill: isDark ? "rgba(248, 240, 224, 0.06)" : "rgba(26, 34, 30, 0.05)" }}
                       formatter={(val: number) => formatMoney(val, base)}
                       contentStyle={{
                         borderRadius: "16px",
-                        border: "none",
+                        border: "1px solid var(--neu-border-muted)",
                         backgroundColor: "var(--neu-bg)",
                         boxShadow: "var(--neu-elevation-md)",
                         color: "var(--neu-text-primary)",
                         fontSize: "12px",
                       }}
+                      itemStyle={{ color: "var(--neu-text-primary)", fontWeight: 600 }}
+                      labelStyle={{ color: "var(--neu-text-secondary)", fontWeight: 600, marginBottom: "4px" }}
                     />
                     <Legend wrapperStyle={{ fontSize: "12px", color: "var(--neu-text-secondary)" }} />
                     <Bar

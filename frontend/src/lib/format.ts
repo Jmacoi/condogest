@@ -22,9 +22,9 @@ export function formatMoney(value: string | number | null | undefined, currency?
   }).format(Number.isFinite(num) ? num : 0);
 
   if (!currency) return formatted;
-  if (currency === "VES") return `Bs. ${formatted}`;
-  if (currency === "EUR") return `€ ${formatted}`;
-  return `$ ${formatted}`;
+  if (currency === "VES") return `Bs.\u00A0${formatted}`;
+  if (currency === "EUR") return `€\u00A0${formatted}`;
+  return `$\u00A0${formatted}`;
 }
 
 export function formatRate(value: string | number | null | undefined): string {
