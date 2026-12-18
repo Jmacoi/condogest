@@ -5,14 +5,18 @@ import Link from "next/link";
 import {
   ArrowRight,
   Building,
+  Building2,
   Check,
+  CheckCircle2,
   ChevronDown,
   Copy,
   Landmark,
   Layers,
   Mail,
+  RefreshCw,
   Send,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -564,11 +568,13 @@ export default function LandingPage() {
 
           <div className="grid gap-6 md:grid-cols-2">
             {/* Bento 01: Facturación y Tasas BCV */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
-              <div className="space-y-2">
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold neu-text-brass">01</span>
-                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                  <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <span className="neu-pressed rounded-full border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
                     Multimoneda BCV
                   </span>
                 </div>
@@ -582,7 +588,7 @@ export default function LandingPage() {
               </div>
 
               {/* Mini-componente UI: Snapshot Tasas BCV */}
-              <div className="neu-pressed rounded-2xl p-4 space-y-2.5">
+              <div className="neu-pressed rounded-2xl border border-transparent dark:border-white/[0.07] p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--neu-text-muted)]">
                   <span className="uppercase tracking-wider">Tasas BCV del Día</span>
                   <span className="inline-flex items-center gap-1.5 text-[var(--neu-success)]">
@@ -591,13 +597,13 @@ export default function LandingPage() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="neu-subtle px-3 py-2">
+                  <div className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-3 py-2">
                     <p className="text-[11px] text-[var(--neu-text-muted)]">USD / VES</p>
                     <p className="font-mono text-sm font-bold tabular-nums text-[var(--neu-text-primary)]">
                       Bs.&nbsp;52,4800
                     </p>
                   </div>
-                  <div className="neu-subtle px-3 py-2">
+                  <div className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-3 py-2">
                     <p className="text-[11px] text-[var(--neu-text-muted)]">EUR / VES</p>
                     <p className="font-mono text-sm font-bold tabular-nums text-[var(--neu-text-primary)]">
                       Bs.&nbsp;56,8200
@@ -608,11 +614,13 @@ export default function LandingPage() {
             </article>
 
             {/* Bento 02: Conciliación Bancaria y Pagos FIFO */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
-              <div className="space-y-2">
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold neu-text-brass">02</span>
-                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                  <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <span className="neu-pressed rounded-full border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
                     Cero descuadres
                   </span>
                 </div>
@@ -626,7 +634,7 @@ export default function LandingPage() {
               </div>
 
               {/* Mini-componente UI: Fila de Conciliación FIFO */}
-              <div className="neu-pressed rounded-2xl p-4 space-y-3">
+              <div className="neu-pressed rounded-2xl border border-transparent dark:border-white/[0.07] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[var(--neu-text-primary)] truncate">
@@ -637,7 +645,7 @@ export default function LandingPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-sm font-bold tabular-nums text-[var(--neu-accent)]">
+                    <span className="font-mono text-sm font-bold tabular-nums neu-text-brass">
                       $&nbsp;185,00
                     </span>
                     <Badge variant="success">Conciliado</Badge>
@@ -653,11 +661,13 @@ export default function LandingPage() {
             </article>
 
             {/* Bento 03: Portal del Residente 24/7 */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
-              <div className="space-y-2">
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold neu-text-brass">03</span>
-                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                  <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
+                    <Smartphone className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <span className="neu-pressed rounded-full border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
                     Sin descargar app
                   </span>
                 </div>
@@ -671,7 +681,7 @@ export default function LandingPage() {
               </div>
 
               {/* Mini-componente UI: Tarjeta Portal Vecino */}
-              <div className="neu-pressed rounded-2xl p-4 space-y-3">
+              <div className="neu-pressed rounded-2xl border border-transparent dark:border-white/[0.07] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-bold text-[var(--neu-text-primary)]">
@@ -682,13 +692,13 @@ export default function LandingPage() {
                   <Badge variant="success">Solvente</Badge>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <span className="neu-subtle px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-text-primary)]">
+                  <span className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-text-primary)]">
                     Recibo PDF
                   </span>
-                  <span className="neu-subtle px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-accent)]">
+                  <span className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-1 text-[11px] font-semibold neu-text-brass">
                     Reportar pago
                   </span>
-                  <span className="neu-subtle px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                  <span className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
                     Áreas comunes
                   </span>
                 </div>
@@ -696,11 +706,13 @@ export default function LandingPage() {
             </article>
 
             {/* Bento 04: Control de Edificios y Tesorería */}
-            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5">
-              <div className="space-y-2">
+            <article className="neu-surface flex flex-col justify-between gap-6 p-6 sm:p-7 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/40 dark:hover:border-[var(--neu-brass)]/40">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold neu-text-brass">04</span>
-                  <span className="neu-pressed rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
+                  <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
+                    <Building2 className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <span className="neu-pressed rounded-full border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--neu-text-secondary)]">
                     Multi-condominio
                   </span>
                 </div>
@@ -714,12 +726,12 @@ export default function LandingPage() {
               </div>
 
               {/* Mini-componente UI: Selector Multi-edificio + Fondo */}
-              <div className="neu-pressed rounded-2xl p-4 space-y-3">
+              <div className="neu-pressed rounded-2xl border border-transparent dark:border-white/[0.07] p-4 space-y-3">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                  <span className="neu-sidebar rounded-lg px-2.5 py-1 text-[var(--neu-accent)]">
+                  <span className="neu-sidebar rounded-lg border border-white/[0.07] px-2.5 py-1 text-[var(--neu-accent)]">
                     Res. Altamira Park
                   </span>
-                  <span className="neu-subtle px-2.5 py-1 text-[var(--neu-text-secondary)]">
+                  <span className="neu-subtle border border-[var(--neu-border-muted)] dark:border-white/[0.07] px-2.5 py-1 text-[var(--neu-text-secondary)]">
                     Torre Las Mercedes
                   </span>
                 </div>
@@ -733,7 +745,7 @@ export default function LandingPage() {
                       className="h-full rounded-full"
                       style={{
                         width: "84%",
-                        background: "linear-gradient(90deg, var(--neu-primary-bg), var(--neu-brass))",
+                        background: "linear-gradient(90deg, var(--neu-brass-text), var(--neu-brass))",
                       }}
                     />
                   </div>
@@ -744,36 +756,50 @@ export default function LandingPage() {
 
           {/* Dos perfiles objetivo */}
           <div className="mt-8 grid gap-6 md:grid-cols-2">
-            <article className="neu-subtle p-6 space-y-2.5">
-              <div className="flex items-center gap-3">
-                <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl text-[var(--neu-accent)]">
+            <article className="neu-surface flex flex-col justify-between gap-4 p-6 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/45 dark:hover:border-[var(--neu-brass)]/45">
+              <div className="flex items-start gap-3.5">
+                <div className="neu-pressed flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
                   <Building className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <h3 className="text-base font-bold text-[var(--neu-text-primary)]">
                     Para Administradoras Profesionales
                   </h3>
-                  <p className="text-xs text-[var(--neu-text-secondary)]">
+                  <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)] dark:text-[#dcd6ca]">
                     Cartera multi-edificio, nómina, proveedores y control de equipo
                   </p>
                 </div>
               </div>
+              <a
+                href="#plan-enterprise"
+                className="inline-flex items-center gap-1.5 pt-2.5 border-t border-[var(--neu-border-muted)] text-xs font-semibold neu-text-brass hover:underline underline-offset-4 transition-colors duration-200"
+              >
+                <span>Ver plan Administradora / Enterprise</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
             </article>
 
-            <article className="neu-subtle p-6 space-y-2.5">
-              <div className="flex items-center gap-3">
-                <div className="neu-pressed flex h-10 w-10 items-center justify-center rounded-xl neu-text-brass">
+            <article className="neu-surface flex flex-col justify-between gap-4 p-6 border border-transparent dark:border-white/[0.07] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--neu-brass)]/45 dark:hover:border-[var(--neu-brass)]/45">
+              <div className="flex items-start gap-3.5">
+                <div className="neu-pressed flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-transparent dark:border-white/[0.07] neu-text-brass">
                   <Users className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <h3 className="text-base font-bold text-[var(--neu-text-primary)]">
                     Para Juntas de Condominio
                   </h3>
-                  <p className="text-xs text-[var(--neu-text-secondary)]">
+                  <p className="text-sm leading-relaxed text-[var(--neu-text-secondary)] dark:text-[#dcd6ca]">
                     Cobranza por WhatsApp, balances claros y transparencia vecinal
                   </p>
                 </div>
               </div>
+              <a
+                href="#plan-residencial"
+                className="inline-flex items-center gap-1.5 pt-2.5 border-t border-[var(--neu-border-muted)] text-xs font-semibold neu-text-brass hover:underline underline-offset-4 transition-colors duration-200"
+              >
+                <span>Ver plan Residencial recomendado</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
             </article>
           </div>
         </section>
@@ -906,7 +932,8 @@ export default function LandingPage() {
             {PLANS.map((plan) => (
               <article
                 key={plan.code}
-                className={`neu-surface relative flex flex-col justify-between p-5 space-y-5 transition-all duration-200 hover:-translate-y-0.5 ${
+                id={`plan-${plan.code}`}
+                className={`scroll-mt-28 neu-surface relative flex flex-col justify-between p-5 space-y-5 transition-all duration-200 hover:-translate-y-0.5 ${
                   plan.featured ? "border-2 border-[var(--neu-brass)]" : ""
                 }`}
               >
