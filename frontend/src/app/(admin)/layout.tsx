@@ -338,8 +338,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar simplificado */}
         <div className="sticky top-0 z-30 bg-[var(--neu-bg)] px-3.5 pt-3 pb-1 sm:px-6 lg:px-8 lg:pt-4">
-          <header className="flex min-h-16 items-center justify-between gap-2.5 px-3.5 py-2.5 neu-surface sm:px-5">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <header className="flex min-h-16 items-center justify-between gap-1.5 px-2.5 py-2.5 neu-surface sm:gap-2.5 sm:px-5">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
@@ -350,7 +350,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
 
-              <div className="relative flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="relative flex items-center gap-1.5 min-w-0 flex-1 sm:gap-2.5">
                 <label htmlFor="condominio-selector" className="sr-only">
                   Seleccionar condominio activo
                 </label>
@@ -369,11 +369,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       }
                       setActiveCondominioId(e.target.value);
                     }}
-                    className="neu-input h-11 min-h-0 w-full min-w-0 py-2 px-2.5 sm:px-3 text-sm font-semibold cursor-pointer sm:max-w-xs"
+                    className="neu-input h-11 min-h-0 w-full min-w-0 py-2 px-3 text-xs sm:text-sm font-semibold cursor-pointer sm:max-w-xs"
                   >
                     {user.membresias.map((m) => (
                       <option key={m.condominio.id} value={m.condominio.id}>
-                        {m.condominio.nombre} ({m.condominio.moneda_base})
+                        {m.condominio.nombre}
                       </option>
                     ))}
                     <option value="__create__">+ Crear nuevo condominio</option>
