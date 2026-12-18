@@ -29,13 +29,13 @@ import { Badge } from "@/components/ui/badge";
 const ROTATING_WORDS = ["sistema", "panel", "flujo", "control"] as const;
 
 const MARQUEE_ITEMS = [
-  { title: "Multimoneda BCV", sub: "USD · EUR · VES diario" },
-  { title: "Conciliación FIFO", sub: "Liquidación automática" },
-  { title: "Alícuotas exactas", sub: "Sin hojas de cálculo" },
-  { title: "Portal Residente", sub: "Recibos y pagos 24/7" },
-  { title: "Cobranza WhatsApp", sub: "Recordatorios claros" },
-  { title: "Multi-condominio", sub: "Varios edificios, un panel" },
-  { title: "Historial transparente", sub: "Respaldo de cada recibo" },
+  { title: "Pago Móvil y Transferencias", sub: "Bancos nacionales en Bs." },
+  { title: "Zelle, Efectivo y EUR", sub: "Pagos mixtos registrados" },
+  { title: "Tasa Oficial BCV", sub: "Sincronización diaria automática" },
+  { title: "Compatible con Excel", sub: "Importación y exportación rápida" },
+  { title: "Recibos y Balances PDF", sub: "Comprobantes listos para enviar" },
+  { title: "100% Web Responsivo", sub: "Sin instalar apps en tu teléfono" },
+  { title: "Respaldo en la Nube", sub: "Acceso 24/7 con historial seguro" },
 ] as const;
 
 const PROCESS_STEPS = [
@@ -372,8 +372,8 @@ export default function LandingPage() {
                   vecinos con claridad y sin hojas de cálculo.
                 </p>
 
-                {/* Único CTA primario de alto contraste en el Hero */}
-                <div className="pt-1">
+                {/* CTA primario dominante + botón ghost discreto para residentes */}
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   {!loading && user ? (
                     <Link
                       href={dashboardHref}
@@ -391,42 +391,45 @@ export default function LandingPage() {
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   )}
-                </div>
-
-                <div className="space-y-3 pt-0.5">
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[var(--neu-text-muted)]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                      Condominio demo listo al instante
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                      Sin tarjeta para probar
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Check className="h-3.5 w-3.5 text-[var(--neu-success)]" aria-hidden="true" />
-                      Modo Día y Noche descansado
-                    </span>
-                  </div>
 
                   {(!user || loading) && (
-                    <p className="text-xs text-[var(--neu-text-secondary)]">
-                      ¿Vives en un edificio administrado con CondoGest?{" "}
-                      <Link
-                        href="/unirse"
-                        className="font-semibold text-[var(--neu-accent)] underline underline-offset-4 hover:text-[var(--neu-accent-hover)] transition-colors duration-200"
-                      >
-                        Soy residente · Unirme
-                      </Link>
-                    </p>
+                    <Link
+                      href="/unirse"
+                      className="neu-button neu-button--ghost min-h-0 h-12 px-4 text-xs sm:text-sm font-medium text-[var(--neu-text-secondary)] hover:text-[var(--neu-text-primary)] border border-[var(--neu-border-muted)] dark:border-white/[0.08] transition-all duration-200"
+                    >
+                      Soy residente · Unirme
+                    </Link>
                   )}
+                </div>
+
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-medium text-[var(--neu-text-secondary)]">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <Check className="h-3.5 w-3.5 text-[var(--neu-success)] shrink-0" aria-hidden="true" />
+                    Demo al instante
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <Check className="h-3.5 w-3.5 text-[var(--neu-success)] shrink-0" aria-hidden="true" />
+                    Sin tarjeta
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <Check className="h-3.5 w-3.5 text-[var(--neu-success)] shrink-0" aria-hidden="true" />
+                    100% web sin instalación
+                  </span>
                 </div>
               </div>
 
               {/* Maqueta esculpida del Panel Ejecutivo */}
-              <div className="lg:col-span-6">
-                <div className="neu-surface overflow-hidden p-4 sm:p-5 space-y-4">
-                  <div className="neu-sidebar rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+              <div className="lg:col-span-6 relative">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] opacity-70 blur-2xl dark:opacity-85"
+                  style={{
+                    background:
+                      "radial-gradient(circle at 50% 45%, rgba(45, 133, 173, 0.20) 0%, rgba(45, 133, 173, 0.06) 45%, transparent 72%)",
+                  }}
+                />
+                <div className="neu-surface overflow-hidden p-4 sm:p-5 space-y-4 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
+                  <div className="neu-sidebar rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <BrandMark size="sm" variant="sidebar" className="h-8 w-8 rounded-xl" />
                       <div className="min-w-0">
@@ -444,7 +447,7 @@ export default function LandingPage() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="neu-subtle p-3.5 space-y-1.5">
+                    <div className="neu-subtle p-3.5 space-y-1.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
                       <div className="flex items-center justify-between text-xs text-[var(--neu-text-secondary)]">
                         <span>Recaudado del Mes</span>
                         <Landmark className="h-3.5 w-3.5 text-[var(--neu-brass-text)]" aria-hidden="true" />
@@ -457,7 +460,7 @@ export default function LandingPage() {
                       </p>
                     </div>
 
-                    <div className="neu-subtle p-3.5 space-y-1.5">
+                    <div className="neu-subtle p-3.5 space-y-1.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
                       <div className="flex items-center justify-between text-xs text-[var(--neu-text-secondary)]">
                         <span>Fondo de Reserva</span>
                         <Layers className="h-3.5 w-3.5 text-[var(--neu-accent)]" aria-hidden="true" />
@@ -477,7 +480,7 @@ export default function LandingPage() {
                     </div>
                   </div>
 
-                  <div className="neu-pressed rounded-2xl p-3.5 space-y-2.5">
+                  <div className="neu-pressed rounded-2xl p-3.5 space-y-2.5 border border-[var(--neu-border-muted)] dark:border-white/[0.08]">
                     <div className="flex items-center justify-between text-xs font-semibold text-[var(--neu-text-secondary)]">
                       <span>Conciliación FIFO reciente</span>
                       <span className="font-mono text-[11px] text-[var(--neu-text-muted)]">USD · Bs.</span>
@@ -532,9 +535,9 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Cinta horizontal continua de capacidades */}
+          {/* Cinta horizontal continua de compatibilidad y confianza */}
           <div className="relative border-y border-[var(--neu-border-muted)] bg-[var(--neu-surface-subtle)]/70 py-4 overflow-hidden">
-            <div className="cg-marquee-track" aria-label="Capacidades de la plataforma">
+            <div className="cg-marquee-track" aria-label="Compatibilidad y respaldo de la plataforma">
               {[0, 1].map((dup) => (
                 <div key={dup} className="flex items-center gap-10 pr-10" aria-hidden={dup === 1}>
                   {MARQUEE_ITEMS.map((item) => (
@@ -543,7 +546,7 @@ export default function LandingPage() {
                       <span className="text-base font-bold tracking-tight text-[var(--neu-text-primary)]">
                         {item.title}
                       </span>
-                      <span className="font-mono text-xs text-[var(--neu-text-muted)]">
+                      <span className="font-mono text-xs text-[var(--neu-text-secondary)] dark:text-[#d4cec2]">
                         {item.sub}
                       </span>
                     </div>
