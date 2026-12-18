@@ -19,8 +19,10 @@ if not DEBUG and SECRET_KEY == "dev-insecure-key":
     raise ImproperlyConfigured("SECRET_KEY insegura en producción (DEBUG=False). Configura SECRET_KEY.")
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost").split(",") if h.strip()]
 KOYEB_PUBLIC_DOMAIN = os.getenv("KOYEB_PUBLIC_DOMAIN", "").strip()
-if KOYEB_PUBLIC_DOMAIN and KOYEB_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(KOYEB_PUBLIC_DOMAIN)
+RAILWAY_PUBLIC_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+for _platform_domain in (KOYEB_PUBLIC_DOMAIN, RAILWAY_PUBLIC_DOMAIN):
+    if _platform_domain and _platform_domain not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_platform_domain)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -173,10 +175,11 @@ STORAGES = {
 CORS_ALLOWED_ORIGINS = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
 CORS_ALLOW_HEADERS = [*default_headers, "x-condominio-id", "idempotency-key"]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
-if KOYEB_PUBLIC_DOMAIN:
-    _koyeb_origin = f"https://{KOYEB_PUBLIC_DOMAIN}"
-    if _koyeb_origin not in CSRF_TRUSTED_ORIGINS:
-        CSRF_TRUSTED_ORIGINS.append(_koyeb_origin)
+for _platform_domain in (KOYEB_PUBLIC_DOMAIN, RAILWAY_PUBLIC_DOMAIN):
+    if _platform_domain:
+        _platform_origin = f"https://{_platform_domain}"
+        if _platform_origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(_platform_origin)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
