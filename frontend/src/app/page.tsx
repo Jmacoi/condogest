@@ -284,18 +284,24 @@ export default function LandingPage() {
 
   return (
     <div id="inicio" className="min-h-dvh max-w-full overflow-x-clip bg-[var(--neu-bg)] text-[var(--neu-text-primary)]">
-      {/* Navbar con transición GPU fluida a cápsula flotante sin reflow */}
+      {/* Navbar con contracción visible a cápsula flotante y transición fluida sin saltos */}
       <div className="sticky top-0 z-30 px-4 py-3 sm:px-6 lg:px-8">
-        <header className="relative mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-3 sm:px-5">
+        <header
+          className={`relative isolate mx-auto flex h-16 items-center justify-between gap-3 transition-[max-width,padding] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            scrolled
+              ? "max-w-5xl px-3.5 sm:px-5"
+              : "max-w-6xl px-2 sm:px-3"
+          }`}
+        >
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 -z-10 neu-surface border border-[var(--neu-border-muted)] dark:border-white/[0.08] bg-[var(--neu-bg)]/95 backdrop-blur-xs transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] ${
-              scrolled ? "opacity-100 scale-100" : "opacity-0 scale-[0.985]"
+            className={`pointer-events-none absolute inset-0 -z-10 neu-surface border border-[var(--neu-border-muted)] dark:border-white/[0.10] bg-[var(--neu-bg)]/95 dark:bg-[#252421]/95 backdrop-blur-md shadow-[0_10px_30px_-10px_rgba(28,25,21,0.18)] dark:shadow-[0_14px_34px_-10px_rgba(0,0,0,0.55)] transition-[opacity,transform] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              scrolled ? "opacity-100 scale-100" : "opacity-0 scale-[0.98]"
             }`}
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-2 bottom-0 h-px bg-[var(--neu-border-muted)] transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            className={`pointer-events-none absolute inset-x-2 bottom-0 h-px bg-[var(--neu-border-muted)] transition-opacity duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               scrolled ? "opacity-0" : "opacity-100"
             }`}
           />
